@@ -69,10 +69,32 @@ Inside an `rtl` component, mark a number like
 `<bdi data-end data-ltr dir="ltr">+44 20 7946 0123</bdi>`.
 For each optional `data-ltr` descendant, GlyphFence checks that non-space
 characters advance to the right on one line using browser text ranges.
-Keep the marker visible and use a single printable ASCII text node with at least two non-space characters.
+Keep the marker visible. By default, use a single printable ASCII text node with at least two non-space characters.
 This narrow check assumes distinct character positions. Avoid ligatures,
 nested markup and transformed text. The order check alone can pass even
 when the end of the number is cut off.
+
+### Arabic-Indic phone digits
+
+Set `"allowArabicIndicDigits": true` on an `rtl` case to also accept phone
+tokens containing Arabic-Indic digits (U+0660–U+0669). You can mix them
+with ASCII digits. Use at least two digits, an optional leading `+` and
+single ASCII spaces between groups. ASCII-only markers keep their usual
+rules. Unsupported input, including bidi controls and Extended Arabic-Indic
+digits (U+06F0–U+06F9), gives `ERROR` (exit 2).
+
+The sample requires the groups to appear left to right in source order.
+It uses `<bdo data-end data-ltr dir="ltr">+44 ٢٠ ٧٩٤٦ ٠١٢٣</bdo>` to
+enforce that specific layout. Plain LTR isolation can still reorder spaced
+Arabic-Indic groups. Choose this check only when source order is intended.
+It measures character positions in Chromium and cannot verify glyphs or phone validity.
+
+```sh
+# European, Arabic-Indic and mixed digits pass (exit 0)
+npm run check -- --config sample/digits.json --out evidence/digits/control
+# Remove the override and set RTL direction. All three fail (exit 1)
+npm run check -- --config sample/digits.json --css sample/digits-regression.css --out evidence/digits/reordered
+```
 
 ### Check horizontal clipping on marked fields
 

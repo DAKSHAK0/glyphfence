@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
 function inspect(element, {
-  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping
+  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping, allowArabicIndicDigits
 }) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
@@ -35,14 +35,27 @@ function inspect(element, {
   const ordered = start.left >= end.right;
   // Box order alone cannot detect bidi reordering within a phone number.
   const tokens = element.querySelectorAll('[data-ltr]');
-  function readsLeftToRight(token) {
+  function readsLeftToRight(token, index) {
     if (!token.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) {
       throw Error('Expected visible data-ltr marker');
     }
     const text = token.firstChild;
     if (token.childNodes.length !== 1 || text.nodeType !== Node.TEXT_NODE ||
-        !/^[ -~]+$/.test(text.data) || text.data.replaceAll(' ', '').length < 2) {
-      throw Error('Expected data-ltr to contain one plain ASCII token with at least two non-space characters');
+        text.data.replaceAll(' ', '').length < 2) {
+      throw Error('Expected data-ltr to contain one text node with at least two non-space characters');
+    }
+    // Each accepted character occupies one UTF-16 code unit in the range loop below.
+    if (/[^\x20-\x7E]/.test(text.data)) {
+      if (/[^\x20-\x7E\u0660-\u0669]/.test(text.data)) {
+        throw Error('Unsupported character in data-ltr #' + (index + 1));
+      }
+      if (!allowArabicIndicDigits) {
+        throw Error('Expected ASCII data-ltr text. Arabic-Indic digits require allowArabicIndicDigits: true');
+      }
+      if (!/^\+?[0-9\u0660-\u0669]+(?: [0-9\u0660-\u0669]+)*$/.test(text.data) ||
+          text.data.replace(/[+ ]/g, '').length < 2) {
+        throw Error('Expected at least two phone digits with optional leading + and single spaces between groups');
+      }
     }
     const range = document.createRange();
     let previous;
@@ -162,7 +175,7 @@ async function run() {
     const results = [];
     for (const item of components) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
-      for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping']) {
+      for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping', 'allowArabicIndicDigits']) {
         if (item[flag] !== undefined && (check !== 'rtl' || typeof item[flag] !== 'boolean')) {
           throw Error(flag + ' requires a boolean on an rtl case');
         }

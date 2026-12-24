@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Phone digit order controls</title>
+<style>
+  @font-face {
+    font-family: Arabic;
+    src: url(../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2);
+  }
+  @font-face {
+    font-family: Latin;
+    src: url(../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-latin-400-normal.woff2);
+  }
+  section {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #e5f1ed;
+    color: #134539;
+    font: 20px Arabic, Latin, sans-serif;
+    padding: 16px;
+    margin-bottom: 8px;
+  }
+  bdo { white-space: nowrap; }
+</style>
+<section lang="ar" dir="rtl" id="european">
+  <span data-start>اتصل بنا</span>
+  <bdo data-end data-ltr dir="ltr">+44 20 7946 0123</bdo>
+</section>
+<section lang="ar" dir="rtl" id="indic">
+  <span data-start>اتصل بنا</span>
+  <bdo data-end data-ltr dir="ltr">+٤٤ ٢٠ ٧٩٤٦ ٠١٢٣</bdo>
+</section>
+<section lang="ar" dir="rtl" id="mixed">
+  <span data-start>اتصل بنا</span>
+  <bdo data-end data-ltr dir="ltr">+44 ٢٠ ٧٩٤٦ ٠١٢٣</bdo>
+</section>
