@@ -139,6 +139,24 @@ to reveal digits or test whether interaction handlers allow scrolling.
 Playwright may scroll the page to capture the component. A range cannot
 guarantee every digit is reachable, and scripts can scroll a `hidden` wrapper.
 
+### Compare keyboard behavior at the same scroll range
+
+A layout `PASS` with a scroll range says nothing about keyboard access.
+The report marks keyboard interaction as untested. To try the separate
+Chromium experiment on the sample, run
+
+```sh
+node --test sample/phone-keyboard.test.mjs
+```
+
+Two copies of the same RTL row sit between Before and After buttons.
+Only the scroll wrapper's `tabindex` differs. With `0`, two Tab presses land
+on the phone and five Right Arrow presses scroll it to the end. With `-1`,
+focus skips to After and the phone stays at the start. The test prints
+the focused element, scroll range and offsets. Pixel values can vary.
+This demonstrates one key sequence in the fixture. The Action sends no
+keys to your page and makes no accessibility determination.
+
 ### Require a marker count
 
 To catch a removed marker, set `"expectedLtrCount": 1` on the `rtl` component

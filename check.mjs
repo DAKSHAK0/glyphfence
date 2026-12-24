@@ -84,7 +84,7 @@ function inspect(element, {
       if (startX < left - 1 || endX > right + 1) {
         if (scrollable) {
           scrollNotes.push(`data-ltr #${index + 1} horizontal scroll range ` +
-            `${parent.scrollWidth - parent.clientWidth}px (overflow ${css.overflowX})`);
+            `${parent.scrollWidth - parent.clientWidth}px (overflow ${css.overflowX}), keyboard interaction untested`);
           // Outer boxes can clip only the part painted through this scrollport.
           startX = Math.max(startX, left);
           endX = Math.min(endX, right);

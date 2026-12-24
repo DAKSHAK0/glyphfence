@@ -289,6 +289,7 @@ test('Action distinguishes clipping by a wrapper from overflow that leaves the p
     assert.match(rows[0].reason, /single-line LTR order verified/);
     if (['auto', 'scroll', 'offscreen', 'cut-window'].includes(name)) {
       assert.match(rows[0].reason, /data-ltr #1 horizontal scroll range \d+px/);
+      assert.match(rows[0].reason, /keyboard interaction untested/);
       assert.doesNotMatch(rows[1].reason, /scroll range/);
       if (clipped) assert.match(rows[0].reason, /ancestor clipping .*div box 150px/);
     } else {
