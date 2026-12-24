@@ -145,3 +145,36 @@ test('Action enforces the optional marker count even when the number still reads
     }
   }
 });
+
+test('a marker moved between rows passes the total count but fails the row contract', t => {
+  const root = mkdtempSync(join(tmpdir(), 'row-contract-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = join(root, 'cases.json');
+  const component = { name: 'contacts', selector: '#contacts', locale: 'ar',
+    check: 'rtl', expectedLtrCount: 1 };
+  for (const [name, moved, expectedLtrRow, code] of [
+    ['control', false, 'phone', 0],
+    ['count-only', true, undefined, 0],
+    ['misplaced', true, 'phone', 1]
+  ]) {
+    const out = join(root, name);
+    writeFileSync(config, JSON.stringify({
+      base_url: 'index.html', components: [{ ...component, expectedLtrRow }]
+    }));
+    writeFileSync(join(root, 'index.html'), `<!doctype html><meta charset="utf-8">
+      <section id="contacts" lang="ar" dir="rtl" style="display:flex;justify-content:space-between">
+        <span data-start>اتصل بنا</span>
+        <div data-end>
+          <div data-ltr-row="phone"><bdi dir="ltr" ${moved ? '' : 'data-ltr'}>+44 20</bdi></div>
+          <div data-ltr-row="reference"><bdi dir="ltr" ${moved ? 'data-ltr' : ''}>AB-123</bdi></div>
+        </div>
+      </section>`);
+    const run = spawnSync('node', ['check.mjs', '--config', config, '--out', out], { encoding: 'utf8' });
+    assert.equal(run.status, code, name + ': ' + run.stdout + run.stderr);
+    const [row] = JSON.parse(readFileSync(join(out, 'report.json')));
+    assert.equal(row.status, code ? 'FAIL' : 'PASS');
+    assert.match(row.reason, /single-line LTR order verified/);
+    if (code) assert.match(row.reason, /expected data-ltr row phone, found reference/);
+    assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
+  }
+});

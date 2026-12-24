@@ -82,6 +82,25 @@ Omit the field to check only markers present, as before. Use a nonnegative
 safe integer (zero requires no markers). Invalid values or use on a `clip`
 case produce an input error (exit 2).
 
+### Keep a marker in its intended row
+
+One contact component can contain both a phone number and a reference.
+Moving `data-ltr` to the reference keeps the total at one. To catch this,
+add `"expectedLtrRow": "phone"` alongside `"expectedLtrCount": 1` on the
+`rtl` case. Give the wrappers inside the component stable names.
+
+```html
+<div data-ltr-row="phone"><bdi data-ltr dir="ltr">+44 20</bdi></div>
+<div data-ltr-row="reference"><bdi dir="ltr">AB-123</bdi></div>
+```
+
+The name must match exactly one descendant wrapper. At least one marker
+must exist, and every marker must have that wrapper as its nearest named
+ancestor. A mismatch exits 1 with a reason and component screenshot.
+The optional row name is a literal string, independent of translated text.
+Omit it for components with markers in multiple rows. A blank name or
+a required row paired with a zero count is an input error (exit 2).
+
 ## Use the Action in another repository
 
 Commit a static page, its fonts and a case file such as `fixtures/cases.json`

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-function inspect(element, { check, locale, expectedLtrCount }) {
+function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow }) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
   }
@@ -57,13 +57,32 @@ function inspect(element, { check, locale, expectedLtrCount }) {
   const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
   const countReason = countMismatch
     ? `, expected ${expectedLtrCount} data-ltr markers, found ${tokens.length}` : '';
+  let rowReason = '';
+  if (expectedLtrRow !== undefined) {
+    const rows = Array.from(element.querySelectorAll('[data-ltr-row]'));
+    const matches = rows.filter(row => row.dataset.ltrRow === expectedLtrRow);
+    if (matches.length !== 1) {
+      rowReason = `, expected one data-ltr row ${expectedLtrRow}, found ${matches.length}`;
+    } else if (!tokens.length) {
+      rowReason = `, expected a data-ltr marker in row ${expectedLtrRow}, found none`;
+    } else {
+      for (const token of tokens) {
+        const row = token.parentElement.closest('[data-ltr-row]');
+        if (row !== matches[0]) {
+          const actual = rows.includes(row) ? row.dataset.ltrRow : '(unassigned)';
+          rowReason = `, expected data-ltr row ${expectedLtrRow}, found ${actual}`;
+          break;
+        }
+      }
+    }
+  }
   const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
     : tokens.length ? ', single-line LTR order verified' : '';
   return {
-    failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch,
+    failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch || Boolean(rowReason),
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
-      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason + countReason
+      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason + countReason + rowReason
   };
 }
 
@@ -92,7 +111,11 @@ async function run() {
     await mkdir(values.out, { recursive: true });
     const results = [];
     for (const item of components) {
-      const { name, locale, selector, check, expectedLtrCount } = item;
+      const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
+      if (expectedLtrRow !== undefined && (check !== 'rtl' || typeof expectedLtrRow !== 'string' ||
+          !expectedLtrRow.trim() || expectedLtrCount === 0)) {
+        throw Error('expectedLtrRow requires a nonempty row name on an rtl case allowing markers');
+      }
       if (expectedLtrCount !== undefined &&
           (check !== 'rtl' || !Number.isSafeInteger(expectedLtrCount) || expectedLtrCount < 0)) {
         throw Error('expectedLtrCount requires an rtl check and a nonnegative safe integer');
