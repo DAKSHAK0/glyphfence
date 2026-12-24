@@ -55,6 +55,8 @@ test('standalone starter works in a fresh checkout and groups failures without p
   writeFileSync(path, JSON.stringify(cases));
   const partial = runAction();
   assert.equal(partial.status, 2);
+  assert.deepEqual(JSON.parse(readFileSync(join(cwd, 'out/glyphfence-run.json'))),
+    { status: 'partial', exitCode: 2, reports: ['report.json', 'viewports.json'] });
   assert.equal(partial.stderr, '  ERROR case-2 case-2-360px.png\n');
   assert.equal(partial.stdout, '360x640 PASS 1 FAIL 0 ERROR 1\n');
   assert.equal(summary().complete, false);

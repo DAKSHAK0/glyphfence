@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -192,6 +192,32 @@ async function run() {
     reporter: { type: 'string', default: 'text' },
     out: { type: 'string', default: 'evidence' }
   } });
+  await mkdir(values.out, { recursive: true });
+  const statusFile = join(values.out, 'glyphfence-run.json');
+  if ([values.config, values.css].some(path => path && resolve(path) === resolve(statusFile))) {
+    throw Error('Reserve glyphfence-run.json for output');
+  }
+  const reports = new Set();
+  async function record(status, exitCode) {
+    const temp = statusFile + '.' + process.pid + '.tmp';
+    const data = JSON.stringify({ status, exitCode, reports: [...reports] }, null, 2);
+    await writeFile(temp, data + '\n', { flag: 'wx' });
+    await rename(temp, statusFile);
+  }
+
+  // Invalidate the previous success before reading the config or launching Chromium.
+  await record('running', null);
+  let exitCode = 2;
+  try {
+    exitCode = await check(values, reports);
+    return exitCode;
+  } finally {
+    const status = exitCode !== 2 ? 'complete' : reports.size ? 'partial' : 'error';
+    await record(status, exitCode);
+  }
+}
+
+async function check(values, reports) {
   if (!['text', 'ndjson', 'grouped'].includes(values.reporter)) throw Error('Expected --reporter text, ndjson or grouped');
   const ndjson = values.reporter === 'ndjson';
   const grouped = values.reporter === 'grouped';
@@ -223,6 +249,7 @@ async function run() {
         if (face.status === 'error') throw Error('Failed font: ' + face.family);
       }
     });
+    if (ndjson && widthIndex === 0) await writeFile(failures, '');
     const label = explicitWidths ? [width + 'px'] : [];
     for (const [index, item] of components.entries()) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
@@ -310,6 +337,7 @@ async function run() {
           caseId, component: name, locale, check, status, location, viewport, screenshot
         });
         await appendFile(failures, line + '\n');
+        reports.add('failures.ndjson');
         console.log(line);
       }
     }
@@ -328,8 +356,6 @@ async function run() {
   }
 
   try {
-    await mkdir(values.out, { recursive: true });
-    if (ndjson) await writeFile(failures, '');
     for (const [widthIndex, width] of widths.entries()) {
       try {
         await checkWidth(Number(width), widthIndex);
@@ -338,9 +364,12 @@ async function run() {
         throw error;
       }
       await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
+      reports.add('report.json');
+      if (ndjson) reports.add('failures.ndjson');
       if (grouped) {
         const complete = groups.length === widths.length && !groups.at(-1).errors.length;
         await writeFile(join(values.out, 'viewports.json'), JSON.stringify({ complete, groups }, null, 2) + '\n');
+        reports.add('viewports.json');
       }
       if (results.at(-1).status === 'ERROR') return 2;
     }

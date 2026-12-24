@@ -13,6 +13,8 @@ for (const broken of [false, true]) {
     if (broken) args.push('--css', 'sample/regression.css');
     const run = spawnSync('npm', args, { encoding: 'utf8' });
     assert.equal(run.status, Number(broken), run.stdout + run.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(join(out, 'glyphfence-run.json'))),
+      { status: 'complete', exitCode: Number(broken), reports: ['report.json'] });
     const report = JSON.parse(readFileSync(join(out, 'report.json')));
     assert.deepEqual(report.map(r => [r.component, r.locale]), [['confirm', 'hi'], ['shipping', 'ar']]);
     assert.match(report[0].reason, broken ? /^horizontal clipping/ : /^no horizontal clipping/);
@@ -26,10 +28,39 @@ for (const broken of [false, true]) {
   });
 }
 
-test('missing config exits 2', () => {
-  const run = spawnSync('npm', ['run', 'check', '--', '--config', 'missing.json']);
-  assert.equal(run.status, 2);
-  assert.match(run.stderr.toString(), /ENOENT/);
+test('setup failures invalidate a previous clean run without deleting caller evidence', t => {
+  const out = mkdtempSync(join(tmpdir(), 'reused-output-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const config = 'sample/starter/cases.json';
+  const marker = () => JSON.parse(readFileSync(join(out, 'glyphfence-run.json')));
+  const args = ['run', '--silent', 'check', '--', '--out', out, '--reporter', 'grouped', '--config'];
+  const clean = spawnSync('npm', [...args, config], { encoding: 'utf8' });
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.deepEqual(marker(), { status: 'complete', exitCode: 0, reports: ['report.json', 'viewports.json'] });
+  writeFileSync(join(out, 'caller.txt'), 'keep');
+  const files = ['report.json', 'viewports.json', 'case-1.png', 'case-2.png', 'caller.txt'];
+  const snapshot = () => files.map(file => readFileSync(join(out, file)));
+  const original = snapshot();
+
+  const missing = spawnSync('npm', [...args, join(out, 'missing.json')], { encoding: 'utf8' });
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /ENOENT/);
+  assert.deepEqual(marker(), { status: 'error', exitCode: 2, reports: [] });
+  assert.deepEqual(snapshot(), original);
+
+  const action = spawnSync('bash', ['run-check.sh'], {
+    encoding: 'utf8', env: { ...process.env, TOOL_DIR: import.meta.dirname,
+      CASE_FILE: config, REPORT_DIR: out, CSS_FILE: '', GLYPHFENCE_WIDTHS: '',
+      GLYPHFENCE_REPORTER: 'text', PLAYWRIGHT_BROWSERS_PATH: join(out, 'no-browser') }
+  });
+  assert.equal(action.status, 2, action.stderr);
+  assert.match(action.stderr, /Executable doesn't exist/);
+  assert.deepEqual(marker(), { status: 'error', exitCode: 2, reports: [] });
+  assert.deepEqual(snapshot(), original);
+
+  const retry = spawnSync('node', ['check.mjs', '--config', config, '--out', out], { encoding: 'utf8' });
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.deepEqual(marker(), { status: 'complete', exitCode: 0, reports: ['report.json'] });
 });
 
 test('an RTL-only regression leaves Hindi green and still exits 1', t => {
@@ -384,8 +415,10 @@ test('NDJSON keeps case numbers and emits only failed layouts from the CLI and A
   }
 });
 
-test('unknown reporter exits 2 without emitting a layout failure', () => {
-  const run = spawnSync('node', ['check.mjs', '--reporter', 'invalid'], { encoding: 'utf8' });
+test('unknown reporter exits 2 without emitting a layout failure', t => {
+  const out = mkdtempSync(join(tmpdir(), 'invalid-reporter-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const run = spawnSync('node', ['check.mjs', '--reporter', 'invalid', '--out', out], { encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
   assert.match(run.stderr, /Expected --reporter text, ndjson or grouped/);

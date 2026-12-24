@@ -50,6 +50,37 @@ and ends with an `ERROR` row including the selector and reason. Later cases
 were not checked. Setup or report-write failures can leave no current
 report, so use a fresh directory for each run.
 
+### Identify current reports in a reused output directory
+
+After parsing arguments, the CLI writes `glyphfence-run.json` in the output
+directory before reading the config or launching Chromium. Check its
+`exitCode` and read only files listed in `reports`. Use the screenshot
+references in those reports. Files left by a previous run can still exist.
+
+| Status | Meaning |
+| --- | --- |
+| `running` | The run started and has no final result yet. |
+| `complete` | All cases ran. Exit 0 means clean and exit 1 means layout failures. |
+| `partial` | Exit 2 with some current reports. Checks may be missing. |
+| `error` | Exit 2 with no current reports. Ignore earlier results. |
+
+To reproduce a setup failure locally, run the starter and then point the
+checker at a missing config. The second command exits 2.
+
+```sh
+out=$(mktemp -d)
+npm run --silent check -- --config sample/starter/cases.json --reporter grouped --out "$out"
+npm run --silent check -- --config "$out/missing.json" --reporter grouped --out "$out"
+```
+
+The second run leaves the earlier JSON and PNG files intact.
+`$out/glyphfence-run.json` now contains `{"status":"error","exitCode":2,"reports":[]}`.
+
+Use a separate output directory per job or attempt. Never rely on a prior
+marker if argument parsing, output initialization or Action installation
+failed before the checker could update it. Concurrent writers must use
+different directories.
+
 ## Try the standalone starter
 
 Copy [sample/starter](sample/starter) into a caller repository as
@@ -434,7 +465,7 @@ jobs:
       - uses: DAKSHAK0/glyphfence@main
         with:
           config: fixtures/cases.json
-          out: evidence
+          out: evidence/${{ github.run_id }}-${{ github.run_attempt }}
           widths: "360,320,280"
           reporter: grouped
           # css: fixtures/narrow.css
@@ -442,7 +473,7 @@ jobs:
         if: always()
         with:
           name: layout-evidence
-          path: evidence/
+          path: evidence/${{ github.run_id }}-${{ github.run_attempt }}/
           if-no-files-found: error
           retention-days: 7
 ```
@@ -456,7 +487,11 @@ their own `npm ci` for Fontsource or Preact.
 Uncomment `css: fixtures/narrow.css` to reproduce the starter failures.
 The step fails as intended. Open `viewports.json` in the uploaded artifact.
 
-Set `reporter: ndjson` to collect `evidence/failures.ndjson` in the artifact.
+The output and upload paths use the same run ID and attempt number to
+keep earlier runs out of the artifact, even if setup fails. Check
+`glyphfence-run.json` before consuming the uploaded reports.
+
+Set `reporter: ndjson` to collect `failures.ndjson` in the artifact.
 Read that file directly because Action logs also include setup output.
 
 The three path inputs resolve from the caller's checkout. `config` is required,

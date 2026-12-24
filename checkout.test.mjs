@@ -93,10 +93,12 @@ test('checkout clips only at 320px with evidence per width and stable case IDs',
     [320, 320, 360, 360]);
 });
 
-test('CLI rejects repeated, malformed or excessive viewport widths', () => {
+test('CLI rejects repeated, malformed or excessive viewport widths', t => {
+  const out = mkdtempSync(join(tmpdir(), 'invalid-width-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
   for (const widths of ['', '320,', '320,320', '239', '3841', '320.5', '320px',
     '240,241,242,243,244,245,246,247,248', '320 --widths=360']) {
-    const run = spawnSync('node', ['check.mjs', ...('--widths=' + widths).split(' ')], { encoding: 'utf8' });
+    const run = spawnSync('node', ['check.mjs', '--out', out, ...('--widths=' + widths).split(' ')], { encoding: 'utf8' });
     assert.equal(run.status, 2, widths);
     assert.match(run.stderr, /Expected --widths/);
   }
