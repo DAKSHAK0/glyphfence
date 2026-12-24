@@ -41,13 +41,13 @@ FAIL shipping ar direction=rtl, start must be right of end
 
 Compare `evidence/report.json` with `evidence/broken/report.json`.
 Each array entry includes component, locale, check, status, reason and
-screenshot filename relative to that report. Open case-1.png for Hindi and
+a relative screenshot filename or `null` if unavailable. Open case-1.png for Hindi and
 case-2.png for Arabic in each directory. Reusing an output directory overwrites
 matching files. Exit 2 signals an input or runtime error. If inspection of a
 visible component throws (for example, a hidden LTR marker), the checker
 captures its screenshot and stops. The partial report keeps earlier cases
 and ends with an `ERROR` row including the selector and reason. Later cases
-were not checked. Setup or screenshot failures can leave no current
+were not checked. Setup or report-write failures can leave no current
 report, so use a fresh directory for each run.
 
 ## Try the standalone starter
@@ -90,8 +90,30 @@ Screenshots can contain page text. Keep them private when appropriate.
 
 `complete` means all cases ran, even if some failed. A visible component
 inspection error gives a partial summary with `complete: false` and exit 2.
-Always check the exit code and use a fresh folder because setup or screenshot
+Always check the exit code and use a fresh folder because setup or report-write
 errors can leave no current summary.
+
+### Keep completed results after a screenshot failure
+
+If Chromium cannot capture a component or save its PNG, the checker stops
+with exit 2. Completed rows and screenshots remain available. The affected
+row in `report.json` has `status: "ERROR"`, `stage: "screenshot"` and
+`screenshot: null`. Its reason includes the capture error and the original
+inspection result. The grouped summary marks the run incomplete and lists
+unexecuted cases. NDJSON keeps only earlier completed layout failures.
+
+To reproduce a write failure, reserve the second PNG path as a directory
+in a fresh temporary folder. The first case should pass and save its PNG.
+
+```sh
+out=$(mktemp -d)
+mkdir "$out/case-2.png"
+npm run --silent check -- --config sample/starter/cases.json --reporter grouped --out "$out"
+```
+
+The last command exits 2. Open `$out/report.json` and `$out/viewports.json`
+to check the partial results. The regression suite also exercises an unstable
+component that times out before Chromium can capture the image.
 
 ### Keep completed results after a lookup timeout
 

@@ -255,11 +255,22 @@ async function run() {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
         reason = error.message.split('\n')[0];
-        if (!grouped) console.error(status, name, locale, ...label, selector, reason);
       }
       const caseId = 'case-' + (index + 1);
-      const screenshot = visible ? caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png' : null;
-      if (visible) await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
+      let screenshot = null;
+      if (visible) {
+        const filename = caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png';
+        try {
+          await target.screenshot({ path: join(values.out, filename), animations: 'disabled' });
+          screenshot = filename;
+        } catch (error) {
+          // The inspection ran, but the evidence is incomplete. Never publish a guessed path.
+          const code = error.code || error.name;
+          reason = 'Screenshot capture failed (' + code + '). Inspection ' + status + ': ' + reason;
+          status = 'ERROR';
+        }
+      }
+      if (status === 'ERROR' && !grouped) console.error(status, name, locale, ...label, selector, reason);
       const result = { component: name, locale, check, status, reason, screenshot };
       if (explicitWidths) result.viewport = viewport;
       results.push(result);
@@ -272,7 +283,11 @@ async function run() {
       }
       if (status === 'ERROR') {
         result.selector = selector;
-        if (!visible) {
+        if (screenshot === null) {
+          if (visible) {
+            result.stage = 'screenshot';
+            if (grouped) group.errors.at(-1).stage = result.stage;
+          }
           // Keep the original case numbering without inventing results for skipped work.
           const ids = components.map((_, i) => 'case-' + (i + 1));
           result.unexecuted = [];
@@ -305,7 +320,10 @@ async function run() {
       console.log(width + 'x' + viewport.height, 'PASS', group.passed,
         'FAIL', group.failures.length, 'ERROR', group.errors.length);
       for (const entry of group.failures) console.log('  FAIL', entry.caseId, entry.screenshot);
-      for (const entry of group.errors) console.error('  ERROR', entry.caseId, entry.screenshot ?? 'lookup failed');
+      for (const entry of group.errors) {
+        const diagnostic = entry.stage === 'screenshot' ? 'screenshot failed' : 'lookup failed';
+        console.error('  ERROR', entry.caseId, entry.screenshot ?? diagnostic);
+      }
     }
   }
 

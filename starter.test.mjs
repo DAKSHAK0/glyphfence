@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -108,4 +108,65 @@ test('Action lookup error takes precedence over earlier failure and leaves NDJSO
   const rows = JSON.parse(readFileSync(join(out, 'report.json')));
   assert.deepEqual(rows.map(r => r.status), ['FAIL', 'ERROR']);
   assert.deepEqual(rows[1].unexecuted, [{ viewport: { width: 320, height: 640 }, caseIds: ['case-3'] }]);
+});
+
+test('unstable second component times out during capture and retains the first PNG', t => {
+  const root = mkdtempSync(join(tmpdir(), 'capture-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync('sample/starter', root, { recursive: true });
+  const html = join(root, 'index.html');
+  // The row stays visible and inspectable, but never holds still for two frames.
+  writeFileSync(html, readFileSync(html, 'utf8') + `
+    <script>
+      const row = document.querySelector('#shipping');
+      let offset = 0;
+      function move() {
+        offset = 1 - offset;
+        row.style.transform = 'translateX(' + offset + 'px)';
+        requestAnimationFrame(move);
+      }
+      if (innerWidth === 320) move();
+    </script>`);
+  const run = spawnSync('npm', ['run', '--silent', 'check', '--', '--config', join(root, 'cases.json'),
+    '--reporter', 'grouped', '--widths', '360,320,280', '--out', root], { encoding: 'utf8' });
+  assert.equal(run.status, 2, run.stderr + run.stdout);
+  assert.equal(run.stderr, '  ERROR case-2 screenshot failed\n');
+  const rows = JSON.parse(readFileSync(join(root, 'report.json')));
+  assert.deepEqual(rows.map(r => [r.viewport.width, r.status]), [
+    [360, 'PASS'], [360, 'PASS'], [320, 'PASS'], [320, 'ERROR']
+  ]);
+  assert.equal(rows[2].screenshot, 'case-1-320px.png');
+  assert.equal(readFileSync(join(root, rows[2].screenshot)).subarray(1, 4).toString(), 'PNG');
+  assert.equal(rows[3].stage, 'screenshot');
+  assert.match(rows[3].reason, /Screenshot capture failed \(TimeoutError\)/);
+  assert.equal(rows[3].screenshot, null);
+  assert.equal(existsSync(join(root, 'case-2-320px.png')), false);
+  assert.deepEqual(rows[3].unexecuted, [{ viewport: { width: 280, height: 640 }, caseIds: ['case-1', 'case-2'] }]);
+  const { complete, groups } = JSON.parse(readFileSync(join(root, 'viewports.json')));
+  assert.equal(complete, false);
+  assert.equal(groups[1].passed, 1);
+  assert.deepEqual(groups[1].failures, []);
+  assert.equal(groups[1].errors[0].stage, 'screenshot');
+  assert.equal(groups[1].errors[0].screenshot, null);
+  assert.deepEqual(groups[1].errors[0].unexecuted, rows[3].unexecuted);
+});
+
+test('Action reports an unwritable PNG as exit 2 and retains only completed NDJSON failures', t => {
+  const out = mkdtempSync(join(tmpdir(), 'screenshot-write-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  mkdirSync(join(out, 'case-2.png'));
+  const run = spawnSync('bash', ['run-check.sh'], {
+    encoding: 'utf8', env: { ...process.env, TOOL_DIR: import.meta.dirname,
+      CASE_FILE: 'sample/starter/cases.json', REPORT_DIR: out, CSS_FILE: 'sample/regression.css',
+      GLYPHFENCE_WIDTHS: '', GLYPHFENCE_REPORTER: 'ndjson' }
+  });
+  assert.equal(run.status, 2, run.stdout + run.stderr);
+  assert.match(run.stderr, /Screenshot capture failed \(EISDIR\)/);
+  assert.equal(JSON.parse(run.stdout).caseId, 'case-1');
+  assert.equal(readFileSync(join(out, 'failures.ndjson'), 'utf8'), run.stdout);
+  const rows = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(rows.map(r => r.status), ['FAIL', 'ERROR']);
+  assert.equal(rows[0].screenshot, 'case-1.png');
+  assert.equal(rows[1].screenshot, null);
+  assert.match(rows[1].reason, /Inspection FAIL/);
 });
