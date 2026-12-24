@@ -209,7 +209,7 @@ async function run() {
   const groups = [];
   const failures = join(values.out, 'failures.ndjson');
 
-  async function checkWidth(width) {
+  async function checkWidth(width, widthIndex) {
     const viewport = { width, height: 640 };
     const group = { viewport, passed: 0, failures: [], errors: [] };
     const page = await browser.newPage({ viewport });
@@ -242,9 +242,11 @@ async function run() {
       if (![name, locale, selector].every(v => typeof v === 'string' && v.trim()) ||
           !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
       const target = page.locator(selector);
-      await target.waitFor({ state: 'visible' });
       let status, reason, location;
+      let visible = false;
       try {
+        await target.waitFor({ state: 'visible' });
+        visible = true;
         const inspection = await target.evaluate(inspect, { item, ndjson });
         status = inspection.failed ? 'FAIL' : 'PASS';
         reason = inspection.reason;
@@ -256,8 +258,8 @@ async function run() {
         if (!grouped) console.error(status, name, locale, ...label, selector, reason);
       }
       const caseId = 'case-' + (index + 1);
-      const screenshot = caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png';
-      await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
+      const screenshot = visible ? caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png' : null;
+      if (visible) await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
       const result = { component: name, locale, check, status, reason, screenshot };
       if (explicitWidths) result.viewport = viewport;
       results.push(result);
@@ -270,6 +272,18 @@ async function run() {
       }
       if (status === 'ERROR') {
         result.selector = selector;
+        if (!visible) {
+          // Keep the original case numbering without inventing results for skipped work.
+          const ids = components.map((_, i) => 'case-' + (i + 1));
+          result.unexecuted = [];
+          if (index + 1 < ids.length) {
+            result.unexecuted.push({ viewport, caseIds: ids.slice(index + 1) });
+          }
+          for (const next of widths.slice(widthIndex + 1)) {
+            result.unexecuted.push({ viewport: { width: Number(next), height: viewport.height }, caseIds: ids });
+          }
+          if (grouped) group.errors.at(-1).unexecuted = result.unexecuted;
+        }
         break;
       }
       if (grouped) continue;
@@ -291,16 +305,16 @@ async function run() {
       console.log(width + 'x' + viewport.height, 'PASS', group.passed,
         'FAIL', group.failures.length, 'ERROR', group.errors.length);
       for (const entry of group.failures) console.log('  FAIL', entry.caseId, entry.screenshot);
-      for (const entry of group.errors) console.error('  ERROR', entry.caseId, entry.screenshot);
+      for (const entry of group.errors) console.error('  ERROR', entry.caseId, entry.screenshot ?? 'lookup failed');
     }
   }
 
   try {
     await mkdir(values.out, { recursive: true });
     if (ndjson) await writeFile(failures, '');
-    for (const width of widths) {
+    for (const [widthIndex, width] of widths.entries()) {
       try {
-        await checkWidth(Number(width));
+        await checkWidth(Number(width), widthIndex);
       } catch (error) {
         if (explicitWidths) throw Error(width + 'px: ' + error.message);
         throw error;

@@ -2,6 +2,10 @@ name: GlyphFence
 on:
   workflow_dispatch:
     inputs:
+      verify_timeout:
+        description: Verify partial evidence after a synthetic lookup timeout
+        type: boolean
+        default: false
       inject:
         description: Inject both sample defects and expect a red check
         type: boolean
@@ -46,6 +50,36 @@ jobs:
           assert.deepEqual(groups.map(g => [g.viewport.width, g.passed, g.failures.map(f => f.caseId)]),
             [[360, 2, []], [320, 1, ['case-1']], [280, 0, ['case-1', 'case-2']]]);
           JS
+      - name: Exercise a synthetic lookup timeout
+        if: inputs.verify_timeout
+        id: timeout_probe
+        continue-on-error: true
+        uses: ./
+        with:
+          config: sample/starter/cases.json
+          css: sample/lookup-timeout.css
+          widths: '360,320,280'
+          reporter: grouped
+          out: evidence/timeout
+      - name: Verify partial evidence and unexecuted cases
+        if: inputs.verify_timeout
+        run: |
+          test "${{ steps.timeout_probe.outcome }}" = failure
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const rows = require('./evidence/timeout/report.json');
+          const { complete, groups } = require('./evidence/timeout/viewports.json');
+          assert.deepEqual(rows.map(r => [r.viewport.width, r.status]),
+            [[360, 'PASS'], [360, 'PASS'], [320, 'PASS'], [320, 'ERROR']]);
+          assert.match(rows[3].reason, /Timeout/);
+          assert.equal(rows[3].screenshot, null);
+          assert.equal(complete, false);
+          assert.equal(groups[1].passed, 1);
+          assert.deepEqual(groups[1].errors[0].unexecuted,
+            [{ viewport: { width: 280, height: 640 }, caseIds: ['case-1', 'case-2'] }]);
+          JS
+          test -s evidence/timeout/case-1-320px.png
+          test ! -e evidence/timeout/case-2-320px.png
       - name: Demonstrate synthetic failures
         if: inputs.inject
         run: npm run check -- --css sample/regression.css --out evidence/broken

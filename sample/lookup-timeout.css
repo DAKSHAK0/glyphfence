@@ -1,0 +1,4 @@
+/* The second starter component disappears on narrow screens. */
+@media (max-width: 340px) {
+  #shipping { display: none; }
+}

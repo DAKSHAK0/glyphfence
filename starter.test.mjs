@@ -61,3 +61,51 @@ test('standalone starter works in a fresh checkout and groups failures without p
   assert.equal(summary().groups.length, 1);
   assert.equal(summary().groups[0].errors[0].caseId, 'case-2');
 });
+
+test('lookup timeout retains completed cases and separates unexecuted work from failures', t => {
+  const out = mkdtempSync(join(tmpdir(), 'lookup-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const run = spawnSync('npm', ['run', '--silent', 'check', '--', '--config', 'sample/starter/cases.json',
+    '--css', 'sample/lookup-timeout.css', '--widths', '360,320,280', '--reporter', 'grouped', '--out', out],
+  { encoding: 'utf8' });
+  assert.equal(run.status, 2, run.stderr);
+  assert.equal(run.stderr, '  ERROR case-2 lookup failed\n');
+  const rows = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(rows.map(r => [r.viewport.width, r.status]), [
+    [360, 'PASS'], [360, 'PASS'], [320, 'PASS'], [320, 'ERROR']
+  ]);
+  assert.equal(rows[2].screenshot, 'case-1-320px.png');
+  assert.equal(readFileSync(join(out, rows[2].screenshot)).subarray(1, 4).toString(), 'PNG');
+  assert.equal(rows[3].screenshot, null);
+  assert.match(rows[3].reason, /Timeout/);
+  assert.deepEqual(rows[3].unexecuted, [{ viewport: { width: 280, height: 640 }, caseIds: ['case-1', 'case-2'] }]);
+  const { complete, groups } = JSON.parse(readFileSync(join(out, 'viewports.json')));
+  assert.equal(complete, false);
+  assert.deepEqual(groups.map(g => [g.viewport.width, g.passed, g.failures.length, g.errors.length]),
+    [[360, 2, 0, 0], [320, 1, 0, 1]]);
+  assert.equal(groups[1].errors[0].screenshot, null);
+  assert.deepEqual(groups[1].errors[0].unexecuted, rows[3].unexecuted);
+});
+
+test('Action lookup error takes precedence over earlier failure and leaves NDJSON failure-only', t => {
+  const out = mkdtempSync(join(tmpdir(), 'lookup-action-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const config = JSON.parse(readFileSync('sample/starter/cases.json'));
+  config.base_url = 'index.html';
+  config.components.push({ ...config.components[0], name: 'later' });
+  writeFileSync(join(out, 'index.html'), readFileSync('sample/starter/index.html'));
+  writeFileSync(join(out, 'cases.json'), JSON.stringify(config));
+  writeFileSync(join(out, 'both.css'), readFileSync('sample/starter/narrow.css', 'utf8') +
+    readFileSync('sample/lookup-timeout.css', 'utf8'));
+  const run = spawnSync('bash', ['run-check.sh'], {
+    encoding: 'utf8', env: { ...process.env, TOOL_DIR: import.meta.dirname,
+      CASE_FILE: join(out, 'cases.json'), REPORT_DIR: out, CSS_FILE: join(out, 'both.css'),
+      GLYPHFENCE_WIDTHS: '320', GLYPHFENCE_REPORTER: 'ndjson' }
+  });
+  assert.equal(run.status, 2, run.stderr);
+  assert.equal(JSON.parse(run.stdout).caseId, 'case-1');
+  assert.equal(readFileSync(join(out, 'failures.ndjson'), 'utf8'), run.stdout);
+  const rows = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(rows.map(r => r.status), ['FAIL', 'ERROR']);
+  assert.deepEqual(rows[1].unexecuted, [{ viewport: { width: 320, height: 640 }, caseIds: ['case-3'] }]);
+});

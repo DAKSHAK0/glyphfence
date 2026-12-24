@@ -47,7 +47,7 @@ matching files. Exit 2 signals an input or runtime error. If inspection of a
 visible component throws (for example, a hidden LTR marker), the checker
 captures its screenshot and stops. The partial report keeps earlier cases
 and ends with an `ERROR` row including the selector and reason. Later cases
-were not checked. Setup, lookup or screenshot failures can leave no current
+were not checked. Setup or screenshot failures can leave no current
 report, so use a fresh directory for each run.
 
 ## Try the standalone starter
@@ -90,8 +90,31 @@ Screenshots can contain page text. Keep them private when appropriate.
 
 `complete` means all cases ran, even if some failed. A visible component
 inspection error gives a partial summary with `complete: false` and exit 2.
-Always check the exit code and use a fresh folder because setup or lookup
-errors can leave no current summary. The default text reporter and
+Always check the exit code and use a fresh folder because setup or screenshot
+errors can leave no current summary.
+
+### Keep completed results after a lookup timeout
+
+From the repository root, hide the second starter component at narrow widths.
+This synthetic run waits five seconds for it at 320px and exits 2.
+
+```sh
+npm run --silent check -- --config sample/starter/cases.json --css sample/lookup-timeout.css --widths 360,320,280 --reporter grouped --out evidence/timeout
+```
+
+In `report.json`, both 360px passes and the 320px confirmation pass retain
+their screenshots. The 320px shipping lookup ends with `ERROR` and
+`"screenshot": null`. The error's `unexecuted` list identifies any remaining
+cases at that width and all cases at later widths by viewport and case ID.
+Here both 280px cases were skipped. They contribute no passes or failures.
+
+In `viewports.json`, the 320px group has one pass and one error, and
+`complete` is false. The error carries the same `unexecuted` list.
+A lookup error takes precedence over earlier layout failures for the exit
+code. The NDJSON reporter still emits only actual layout failures.
+To verify this with the composite Action, select **Verify partial evidence
+after a synthetic lookup timeout** in the manual workflow. The workflow
+expects the probe step to fail and then checks its saved evidence. The default text reporter and
 `report.json` format are unchanged.
 
 ## Before and after in a Preact checkout
