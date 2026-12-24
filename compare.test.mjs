@@ -93,3 +93,49 @@ test('missing coverage, errors and stale reports never resolve a failure', t => 
   rmSync(join(after, 'glyphfence-run.json'));
   assert.equal(compare(before, after, 2).stdout, '');
 });
+
+test('tracked selectors distinguish retargeting from fixing the original element', t => {
+  const root = workspace(t);
+  writeFileSync(join(root, 'page.html'), `<!doctype html><meta charset="utf-8">
+    <style>button { width: 300px; white-space: nowrap; overflow: hidden; }
+      #submit { width: 32px; }</style>
+    <button id="submit" lang="hi">ऑर्डर की पुष्टि करें</button>
+    <button id="cancel" lang="hi">रद्द करें</button>`);
+  writeFileSync(join(root, 'fix.css'), '#submit { width: 300px; }');
+  function check(name, selector, trackSelector, expected, fix = false) {
+    const out = join(root, name);
+    const config = join(root, 'cases.json');
+    writeFileSync(config, JSON.stringify({ base_url: 'page.html',
+      components: [{ name: 'confirm', locale: 'hi', check: 'clip', selector, trackSelector }] }));
+    const args = ['check.mjs', '--config', config, '--out', out];
+    if (fix) args.push('--css', join(root, 'fix.css'));
+    const run = spawnSync('node', args, { encoding: 'utf8' });
+    assert.equal(run.status, expected, run.stderr + run.stdout);
+    return out;
+  }
+  const clipped = check('before', '#submit', true, 1);
+  const retargeted = check('different', '#cancel', true, 0);
+  const fixed = check('fixed', '#submit', true, 0, true);
+  const legacy = check('legacy', '#cancel', undefined, 0);
+  const load = dir => JSON.parse(readFileSync(join(dir, 'report.json')))[0];
+  const fingerprint = load(clipped).selectorFingerprint;
+  assert.match(fingerprint, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(load(fixed).selectorFingerprint, fingerprint);
+  assert.notEqual(load(retargeted).selectorFingerprint, fingerprint);
+  assert.equal(load(legacy).selectorFingerprint, undefined);
+  assert.doesNotMatch(JSON.stringify(load(clipped)), /#submit|ऑर्डर/);
+
+  const mismatch = compare(clipped, retargeted, 2);
+  assert.doesNotMatch(mismatch.stdout, /#submit|#cancel|sha256|ऑर्डर/);
+  const [row] = JSON.parse(mismatch.stdout);
+  assert.deepEqual([row.change, row.reason], ['not-comparable', 'selector-mismatch']);
+  assert.equal(JSON.parse(compare(fixed, retargeted, 2).stdout)[0].reason, 'selector-mismatch');
+  assert.equal(JSON.parse(compare(clipped, fixed, 0).stdout)[0].change, 'fixed');
+  assert.equal(JSON.parse(compare(fixed, clipped, 1).stdout)[0].change, 'newly-clipped');
+  assert.equal(JSON.parse(compare(clipped, legacy, 2).stdout)[0].reason, 'selector-unverified');
+  assert.equal(JSON.parse(compare(legacy, clipped, 2).stdout)[0].reason, 'selector-unverified');
+
+  writeFileSync(join(fixed, 'report.json'), JSON.stringify([{ ...load(fixed), selectorFingerprint: null }]));
+  assert.match(compare(clipped, fixed, 2).stderr, /invalid selector fingerprint/);
+  check('invalid', '#submit', 'true', 2);
+});

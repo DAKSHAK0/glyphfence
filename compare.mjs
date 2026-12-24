@@ -27,10 +27,15 @@ async function loadReport(path, side) {
         ![viewport?.width, viewport?.height].every(n => Number.isSafeInteger(n) && n > 0)) {
       invalid('invalid case at row ' + (index + 1));
     }
+    const { selectorFingerprint } = row;
+    if (selectorFingerprint !== undefined && (typeof selectorFingerprint !== 'string' ||
+        !/^sha256:[a-f0-9]{64}$/.test(selectorFingerprint))) {
+      invalid('invalid selector fingerprint at row ' + (index + 1));
+    }
     const { width, height } = viewport;
     const key = JSON.stringify([component, locale, check, width, height]);
     if (cases.has(key)) invalid('duplicate component, locale, check and viewport at row ' + (index + 1));
-    cases.set(key, { component, locale, check, viewport: { width, height }, status });
+    cases.set(key, { component, locale, check, viewport: { width, height }, status, selectorFingerprint });
   }
   const complete = run.status === 'complete' && !rows.some(r => r.status === 'ERROR') &&
     run.exitCode === Number(rows.some(r => r.status === 'FAIL'));
@@ -50,6 +55,9 @@ function compare(before, after) {
     if (!complete || !left || !right) {
       row.change = 'not-comparable';
       row.reason = !complete ? 'incomplete-run' : !left ? 'missing-before' : 'missing-after';
+    } else if (left.selectorFingerprint !== right.selectorFingerprint) {
+      row.change = 'not-comparable';
+      row.reason = left.selectorFingerprint && right.selectorFingerprint ? 'selector-mismatch' : 'selector-unverified';
     } else if (left.status === right.status) {
       row.change = 'unchanged';
     } else if (right.status === 'PASS') {

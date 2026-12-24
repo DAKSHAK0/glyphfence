@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -252,7 +253,8 @@ async function check(values, reports) {
     if (ndjson && widthIndex === 0) await writeFile(failures, '');
     const label = explicitWidths ? [width + 'px'] : [];
     for (const [index, item] of components.entries()) {
-      const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
+      const { name, locale, selector, check, expectedLtrCount, expectedLtrRow, trackSelector = false } = item;
+      if (typeof trackSelector !== 'boolean') throw Error('trackSelector requires a boolean');
       for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping', 'allowArabicIndicDigits', 'allowExtendedArabicIndicDigits']) {
         if (item[flag] !== undefined && (check !== 'rtl' || typeof item[flag] !== 'boolean')) {
           throw Error(flag + ' requires a boolean on an rtl case');
@@ -269,6 +271,9 @@ async function check(values, reports) {
       if (![name, locale, selector].every(v => typeof v === 'string' && v.trim()) ||
           !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
       const target = page.locator(selector);
+      // Fingerprint only the configured locator, never the text or HTML it matches.
+      const selectorFingerprint = trackSelector
+        ? 'sha256:' + createHash('sha256').update(selector).digest('hex') : undefined;
       let status, reason, location;
       let visible = false;
       try {
@@ -281,7 +286,7 @@ async function check(values, reports) {
       } catch (error) {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
-        reason = error.message.split('\n')[0];
+        reason = trackSelector && !visible ? 'Locator lookup failed (' + error.name + ')' : error.message.split('\n')[0];
       }
       const caseId = 'case-' + (index + 1);
       let screenshot = null;
@@ -297,8 +302,9 @@ async function check(values, reports) {
           status = 'ERROR';
         }
       }
-      if (status === 'ERROR' && !grouped) console.error(status, name, locale, ...label, selector, reason);
+      if (status === 'ERROR' && !grouped) console.error(status, name, locale, ...label, trackSelector ? caseId : selector, reason);
       const result = { component: name, locale, check, status, reason, screenshot };
+      if (trackSelector) result.selectorFingerprint = selectorFingerprint;
       if (explicitWidths) result.viewport = viewport;
       results.push(result);
       if (grouped) {
@@ -309,7 +315,7 @@ async function check(values, reports) {
         }
       }
       if (status === 'ERROR') {
-        result.selector = selector;
+        if (!trackSelector) result.selector = selector;
         if (screenshot === null) {
           if (visible) {
             result.stage = 'screenshot';

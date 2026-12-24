@@ -46,7 +46,7 @@ case-2.png for Arabic in each directory. Reusing an output directory overwrites
 matching files. Exit 2 signals an input or runtime error. If inspection of a
 visible component throws (for example, a hidden LTR marker), the checker
 captures its screenshot and stops. The partial report keeps earlier cases
-and ends with an `ERROR` row including the selector and reason. Later cases
+and ends with an `ERROR` row including the reason and, by default, the selector. Later cases
 were not checked. Setup or report-write failures can leave no current
 report, so use a fresh directory for each run.
 
@@ -91,9 +91,36 @@ JSON array without local paths, screenshots or diagnostic text.
 
 Use the same element names and check settings in both releases. The key is
 component name, locale, check and viewport (360 × 640 when omitted). Rows
-can move. The saved results cannot verify that a name still refers to the
-same selector or that files copied from different runs belong together.
-Compare trusted, finished runs and keep each pair together.
+can move. Compare trusted, finished runs and keep each pair together.
+The checker cannot verify that files copied from different runs belong together.
+
+### Detect a changed selector across releases
+
+Set `"trackSelector": true` on the same component in both case files.
+For example, use this entry in the starter's `components` array.
+
+```json
+{ "name": "confirm", "selector": "#confirm", "locale": "hi", "check": "clip", "trackSelector": true }
+```
+
+The CLI and Action add `selectorFingerprint` to that row in `report.json`.
+It is a SHA-256 digest of the exact configured selector string. It uses no
+rendered text or HTML. Tracked error rows omit the raw selector. Keep using
+synthetic data because selectors can be guessable and screenshots show the page.
+
+- Different fingerprints give `not-comparable` with `selector-mismatch` (exit 2).
+- A fingerprint on just one side gives `selector-unverified` (exit 2).
+  Regenerate both reports with tracking enabled to establish a baseline.
+- Tracking defaults to off. When neither row has a fingerprint the original
+  comparison rules apply. A legacy `fixed` verdict cannot establish selector continuity.
+
+Even a spelling change to an equivalent selector counts as a mismatch.
+The digest cannot authenticate a report or tell whether an unchanged
+selector now matches a different DOM element.
+
+Run `node --test --test-name-pattern="tracked selectors" compare.test.mjs`
+to reproduce the distinction. Switching from a clipped submit button to a
+cancel button is incomparable. Widening the original submit button is a fix.
 
 [DocuSign Pangaea](https://github.com/docusign/pangaea/tree/main/packages/playwright-plugin)
 documents Playwright audits, thresholds and per-page artifacts. Here the
