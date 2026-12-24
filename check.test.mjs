@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -177,4 +177,37 @@ test('a marker moved between rows passes the total count but fails the row contr
     if (code) assert.match(row.reason, /expected data-ltr row phone, found reference/);
     assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
   }
+});
+
+test('Action preserves earlier results and identifies a visible component with invalid markers', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'caller workspace '));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'cases', 'pages'), { recursive: true });
+  writeFileSync(join(cwd, 'cases', 'check list.json'), JSON.stringify({
+    base_url: 'pages/index.html',
+    components: [
+      { name: 'headline', selector: 'h1', locale: 'en', check: 'clip' },
+      { name: 'help-phone', selector: '#contact', locale: 'ar', check: 'rtl' }
+    ]
+  }));
+  writeFileSync(join(cwd, 'cases', 'pages', 'index.html'), `<!doctype html><meta charset="utf-8">
+    <h1 lang="en">Help</h1>
+    <section id="contact" dir="rtl" lang="ar" style="display:flex">
+      <span data-start>اتصل بنا</span><span data-end><bdi data-ltr dir="ltr">+44 20</bdi></span>
+    </section>`);
+  writeFileSync(join(cwd, 'hide number.css'), 'bdi { visibility: hidden }');
+  const run = spawnSync('bash', [join(import.meta.dirname, 'run-check.sh')], {
+    cwd, encoding: 'utf8',
+    env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'cases/check list.json',
+      CSS_FILE: 'hide number.css', REPORT_DIR: 'my evidence' }
+  });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /ERROR help-phone ar #contact .*Expected visible data-ltr marker/);
+  const out = join(cwd, 'my evidence');
+  const rows = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(rows.map(row => row.status), ['PASS', 'ERROR']);
+  assert.equal(rows[1].component, 'help-phone');
+  assert.equal(rows[1].selector, '#contact');
+  assert.match(rows[1].reason, /Expected visible data-ltr marker/);
+  for (const row of rows) assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
 });

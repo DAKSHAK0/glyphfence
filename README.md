@@ -41,8 +41,12 @@ Compare `evidence/report.json` with `evidence/broken/report.json`.
 Each array entry includes component, locale, check, status, reason and
 screenshot filename relative to that report. Open case-1.png for Hindi and
 case-2.png for Arabic in each directory. Reusing an output directory overwrites
-matching files. Exit 2 means a setup or input error. Disregard prior evidence
-in that directory if the run did not finish.
+matching files. Exit 2 signals an input or runtime error. If inspection of a
+visible component throws (for example, a hidden LTR marker), the checker
+captures its screenshot and stops. The partial report keeps earlier cases
+and ends with an `ERROR` row including the selector and reason. Later cases
+were not checked. Setup, lookup or screenshot failures can leave no current
+report, so use a fresh directory for each run.
 
 Run `npm test` to exercise the CLI with controls, both failures, a single RTL
 failure and a missing config. An independent caller test also checks clean and broken
@@ -73,9 +77,10 @@ or detect truncation.
 To catch a removed marker, set `"expectedLtrCount": 1` on the `rtl` component
 in your JSON config, as in [the phone sample](sample/phone.json). The CLI
 and Action both check the exact number of `data-ltr` descendants in that row.
-For example, remove just `data-ltr` from a copy of the phone row. The clean
-command now exits 1 with a screenshot and a reason showing expected and
-actual counts. Extra markers also fail. The count cannot detect a marker
+For example, in a scratch checkout remove just `data-ltr` from the number
+in `sample/phone.html` and rerun the phone command without CSS. It exits 1
+with a screenshot and a reason showing expected and actual counts. Extra markers
+also fail. The count cannot detect a marker
 moved to another element in the same row.
 
 Omit the field to check only markers present, as before. Use a nonnegative
@@ -144,7 +149,7 @@ All three inputs resolve from the caller's checkout. `config` is required,
 output folder containing only files intended for upload. The shell passes
 through the checker's exit code (0 clean, 1 layout failures, 2 invalid input
 or runtime error). Both nonzero codes fail the step. The upload step runs
-even on failure. Only completed checks guarantee a report and PNGs.
+even on failure. Inspection errors can produce a partial report as described above.
 Dependency installation errors fail before the checker runs.
 
 ## Run this repository's demo

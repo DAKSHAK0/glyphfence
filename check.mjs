@@ -124,14 +124,29 @@ async function run() {
           !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
       const target = page.locator(selector);
       await target.waitFor({ state: 'visible' });
-      const { failed, reason } = await target.evaluate(inspect, item);
+      let status, reason;
+      try {
+        const inspection = await target.evaluate(inspect, item);
+        status = inspection.failed ? 'FAIL' : 'PASS';
+        reason = inspection.reason;
+      } catch (error) {
+        // A visible component can still provide useful evidence for a fixture error.
+        status = 'ERROR';
+        reason = error.message.split('\n')[0];
+        console.error(status, name, locale, selector, reason);
+      }
       const screenshot = 'case-' + (results.length + 1) + '.png';
       await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
-      const status = failed ? 'FAIL' : 'PASS';
-      results.push({ component: name, locale, check, status, reason, screenshot });
+      const result = { component: name, locale, check, status, reason, screenshot };
+      results.push(result);
+      if (status === 'ERROR') {
+        result.selector = selector;
+        break;
+      }
       console.log(status, name, locale, reason, join(values.out, screenshot));
     }
     await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
+    if (results.at(-1).status === 'ERROR') return 2;
     return Number(results.some(item => item.status === 'FAIL'));
   } finally {
     await browser.close();
