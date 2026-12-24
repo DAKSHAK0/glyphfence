@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-function inspect(element, { check, locale }) {
+function inspect(element, { check, locale, expectedLtrCount }) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
   }
@@ -54,13 +54,16 @@ function inspect(element, { check, locale }) {
     return true;
   }
   const reversed = Array.from(tokens, readsLeftToRight).indexOf(false);
+  const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
+  const countReason = countMismatch
+    ? `, expected ${expectedLtrCount} data-ltr markers, found ${tokens.length}` : '';
   const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
     : tokens.length ? ', single-line LTR order verified' : '';
   return {
-    failed: style.direction !== 'rtl' || !ordered || reversed >= 0,
+    failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch,
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
-      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason
+      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason + countReason
   };
 }
 
@@ -89,7 +92,11 @@ async function run() {
     await mkdir(values.out, { recursive: true });
     const results = [];
     for (const item of components) {
-      const { name, locale, selector, check } = item;
+      const { name, locale, selector, check, expectedLtrCount } = item;
+      if (expectedLtrCount !== undefined &&
+          (check !== 'rtl' || !Number.isSafeInteger(expectedLtrCount) || expectedLtrCount < 0)) {
+        throw Error('expectedLtrCount requires an rtl check and a nonnegative safe integer');
+      }
       if (![name, locale, selector].every(v => typeof v === 'string' && v.trim()) ||
           !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
       const target = page.locator(selector);

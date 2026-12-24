@@ -67,8 +67,20 @@ For each optional `data-ltr` descendant, GlyphFence checks that non-space
 characters advance to the right on one line using browser text ranges.
 Keep the marker visible and use a single printable ASCII text node with at least two non-space characters.
 This narrow check assumes distinct character positions. Avoid ligatures,
-nested markup and transformed text. It does not validate the number itself or detect truncation. Removing the
-marker disables this optional check.
+nested markup and transformed text. It does not validate the number itself
+or detect truncation.
+
+To catch a removed marker, set `"expectedLtrCount": 1` on the `rtl` component
+in your JSON config, as in [the phone sample](sample/phone.json). The CLI
+and Action both check the exact number of `data-ltr` descendants in that row.
+For example, remove just `data-ltr` from a copy of the phone row. The clean
+command now exits 1 with a screenshot and a reason showing expected and
+actual counts. Extra markers also fail. The count cannot detect a marker
+moved to another element in the same row.
+
+Omit the field to check only markers present, as before. Use a nonnegative
+safe integer (zero requires no markers). Invalid values or use on a `clip`
+case produce an input error (exit 2).
 
 ## Use the Action in another repository
 

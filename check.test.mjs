@@ -109,3 +109,39 @@ test('hidden or malformed LTR markers invalidate the fixture even after a layout
     assert.match(run.stderr, message);
   }
 });
+
+test('Action enforces the optional marker count even when the number still reads correctly', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'marker-contract-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const config = JSON.parse(readFileSync('sample/phone.json'));
+  const row = '<div id="support" lang="ar" dir="rtl" style="display:flex">' +
+    '<span data-start>اتصل بنا</span><bdi data-end data-ltr dir="ltr">+44 20</bdi></div>';
+  for (const [name, html, expected, code] of [
+    ['control', row, 1, 0],
+    ['deleted', row.replace(' data-ltr', ''), 1, 1],
+    ['legacy', row.replace(' data-ltr', ''), undefined, 0],
+    ['extra', row, 0, 1],
+    ['invalid', row, '1', 2]
+  ]) {
+    config.components[0].expectedLtrCount = expected;
+    writeFileSync(join(cwd, 'cases.json'), JSON.stringify(config));
+    writeFileSync(join(cwd, 'phone.html'), '<!doctype html><meta charset="utf-8">' + html);
+    const run = spawnSync('bash', [join(import.meta.dirname, 'run-check.sh')], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'cases.json',
+        CSS_FILE: '', REPORT_DIR: name }
+    });
+    assert.equal(run.status, code, name + ': ' + run.stdout + run.stderr);
+    if (code === 2) {
+      assert.match(run.stderr, /expectedLtrCount/);
+      continue;
+    }
+    const [result] = JSON.parse(readFileSync(join(cwd, name, 'report.json')));
+    assert.equal(result.status, code ? 'FAIL' : 'PASS');
+    assert.match(result.reason, /start is right of end/);
+    if (code) {
+      assert.ok(result.reason.includes(`expected ${expected} data-ltr markers, found ${1 - expected}`));
+      assert.ok(readFileSync(join(cwd, name, result.screenshot)).length > 0);
+    }
+  }
+});
