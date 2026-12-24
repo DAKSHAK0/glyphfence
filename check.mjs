@@ -4,7 +4,9 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping }) {
+function inspect(element, {
+  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping
+}) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
   }
@@ -57,13 +59,36 @@ function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow, che
     return true;
   }
   const reversed = Array.from(tokens, readsLeftToRight).indexOf(false);
-  const clipping = [];
-  if (checkLtrClipping) {
-    tokens.forEach((token, index) => {
-      const result = horizontalClipping(token);
-      if (result.failed) clipping.push(`data-ltr #${index + 1} ${result.reason}`);
-    });
+  // Test the text itself. An overflowing sibling can inflate a wrapper's scrollWidth.
+  function ancestorClipping(token) {
+    const range = document.createRange();
+    range.selectNodeContents(token);
+    const text = range.getBoundingClientRect();
+    for (let child = token; child !== element; child = child.parentElement) {
+      // Out-of-flow descendants can escape an intermediate overflow box.
+      if (['absolute', 'fixed'].includes(getComputedStyle(child).position)) break;
+      const parent = child.parentElement;
+      const css = getComputedStyle(parent);
+      if (['inline', 'contents'].includes(css.display)) continue;
+      if (css.overflowX !== 'hidden' &&
+          !(css.overflowX === 'clip' && css.overflowClipMargin === '0px')) continue;
+      const box = parent.getBoundingClientRect();
+      // Client metrics are rounded CSS pixels. Skip scaled boxes.
+      if (Math.abs(box.width - parent.offsetWidth) > 1) continue;
+      const left = box.left + parent.clientLeft;
+      const right = left + parent.clientWidth;
+      if (text.left < left - 1 || text.right > right + 1) {
+        return `ancestor clipping (text ${text.width.toFixed(1)}px, ` +
+          `${parent.localName} box ${parent.clientWidth}px, overflow ${css.overflowX})`;
+      }
+    }
   }
+  const clipping = [];
+  tokens.forEach((token, index) => {
+    const direct = checkLtrClipping && horizontalClipping(token);
+    const reason = direct?.failed ? direct.reason : checkLtrAncestorClipping && ancestorClipping(token);
+    if (reason) clipping.push(`data-ltr #${index + 1} ${reason}`);
+  });
   const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
   const countReason = countMismatch
     ? `, expected ${expectedLtrCount} data-ltr markers, found ${tokens.length}` : '';
@@ -123,9 +148,10 @@ async function run() {
     const results = [];
     for (const item of components) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
-      if (item.checkLtrClipping !== undefined &&
-          (check !== 'rtl' || typeof item.checkLtrClipping !== 'boolean')) {
-        throw Error('checkLtrClipping requires a boolean on an rtl case');
+      for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping']) {
+        if (item[flag] !== undefined && (check !== 'rtl' || typeof item[flag] !== 'boolean')) {
+          throw Error(flag + ' requires a boolean on an rtl case');
+        }
       }
       if (expectedLtrRow !== undefined && (check !== 'rtl' || typeof expectedLtrRow !== 'string' ||
           !expectedLtrRow.trim() || expectedLtrCount === 0)) {

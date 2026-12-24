@@ -1,6 +1,14 @@
 {
   "base_url": "phone.html",
   "components": [
-    { "name": "support", "selector": "#support", "locale": "ar", "check": "rtl", "expectedLtrCount": 1, "checkLtrClipping": true }
+    {
+      "name": "support",
+      "selector": "#support",
+      "locale": "ar",
+      "check": "rtl",
+      "expectedLtrCount": 1,
+      "checkLtrClipping": true,
+      "checkLtrAncestorClipping": true
+    }
   ]
 }

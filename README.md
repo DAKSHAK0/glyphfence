@@ -90,10 +90,32 @@ width, box width and overflow mode. GlyphFence compares `scrollWidth` to
 `hidden` or `clip`. Visible overflow passes. Omit the flag or set it to
 `false` to keep the original behavior.
 
-This checks horizontal box overflow only. It can flag intentional ellipses
-and misses clipping by ancestors, vertical clipping and obscuring overlays.
-It does not read pixels or verify the number. Only existing markers are
-checked, so use a count when a marker is required.
+This direct check can flag intentional ellipses. It checks only existing
+markers, so use a count when a marker is required.
+
+### Check a wrapper around a marked field
+
+Set `"checkLtrAncestorClipping": true` on an `rtl` case to check wrappers.
+This works without `checkLtrClipping`. The phone sample enables both options.
+A direct clipping failure takes precedence for that marker. In this example the number fits its own box, but its 80px parent
+hides the last digits. Expect exit 1 and an `ancestor clipping` reason.
+
+```sh
+npm run check -- --config sample/phone.json --css sample/phone-wrapper.css --out evidence/wrapper
+```
+
+For a visible control, change only `hidden` to `visible` in a copy of the CSS
+and pass that file to `--css`. The number now extends outside its wrapper
+without being clipped. Expect exit 0.
+
+GlyphFence compares the text range with horizontal client edges up to and
+including the selected component. It checks `overflow-x: hidden` and
+`clip` with zero clip margin, allowing 1px for rounding. Use ordinary
+in-flow, untransformed boxes. The check skips inline wrappers and stops
+at absolute or fixed positioning. It does not cover clipping outside the
+component, vertical overflow, overlays, glyph ink or arbitrary transforms.
+It does not read pixels or verify the number. Invisible markers remain
+fixture errors. Omit the option to retain the earlier behavior.
 
 ### Require a marker count
 

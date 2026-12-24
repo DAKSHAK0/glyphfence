@@ -218,8 +218,8 @@ test('Action distinguishes clipped LTR text from visible overflow and legacy ord
   const sample = JSON.parse(readFileSync('sample/phone.json'));
   sample.base_url = join(import.meta.dirname, 'sample/phone.html');
   const component = sample.components[0];
-  sample.components.push({ ...component, name: 'legacy', checkLtrClipping: undefined },
-    { ...component, name: 'disabled', checkLtrClipping: false });
+  sample.components.push({ ...component, name: 'legacy', checkLtrClipping: undefined, checkLtrAncestorClipping: undefined },
+    { ...component, name: 'disabled', checkLtrClipping: false, checkLtrAncestorClipping: false });
   const css = readFileSync('sample/phone-clipped.css', 'utf8');
   for (const overflow of ['hidden', 'clip', 'visible', 'invalid']) {
     if (overflow === 'invalid') component.checkLtrClipping = 'false';
@@ -245,5 +245,43 @@ test('Action distinguishes clipped LTR text from visible overflow and legacy ord
       assert.ok(rows[0].reason.includes('overflow ' + overflow));
     }
     assert.ok(readFileSync(join(cwd, overflow, rows[0].screenshot)).length > 0);
+  }
+});
+
+test('Action distinguishes clipping by a wrapper from overflow that leaves the phone visible', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'wrapper-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const sample = JSON.parse(readFileSync('sample/phone.json'));
+  sample.base_url = join(import.meta.dirname, 'sample/phone.html');
+  sample.components.push({ ...sample.components[0], name: 'direct-only', checkLtrAncestorClipping: undefined });
+  writeFileSync(join(cwd, 'cases.json'), JSON.stringify(sample));
+  const narrow = readFileSync('sample/phone-wrapper.css', 'utf8');
+  for (const [name, css, clipped] of [
+    ['visible', narrow.replace('hidden', 'visible'), false],
+    ['hidden', narrow, true],
+    ['invisible', narrow + '#support [data-end] { opacity: 0 }', false],
+    ['clip', narrow.replace('hidden', 'clip'), true],
+    ['sibling', narrow.replace('80px', '200px') +
+      '#support [data-end]::after { content:""; display:block; width:300px }', false],
+    ['overlay', '#support::after { content:""; position:absolute; inset:0; background:white }', false]
+  ]) {
+    writeFileSync(join(cwd, 'wrapper.css'), css);
+    const run = spawnSync('bash', [join(import.meta.dirname, 'run-check.sh')], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'cases.json',
+        CSS_FILE: 'wrapper.css', REPORT_DIR: name }
+    });
+    if (name === 'invisible') {
+      assert.equal(run.status, 2);
+      assert.match(run.stderr, /Expected visible data-ltr marker/);
+      assert.doesNotMatch(run.stderr, /ancestor clipping/);
+      continue;
+    }
+    assert.equal(run.status, Number(clipped), run.stdout + run.stderr);
+    const rows = JSON.parse(readFileSync(join(cwd, name, 'report.json')));
+    assert.deepEqual(rows.map(r => r.status), [clipped ? 'FAIL' : 'PASS', 'PASS']);
+    assert.match(rows[0].reason, /single-line LTR order verified/);
+    if (clipped) assert.match(rows[0].reason, /data-ltr #1 ancestor clipping .*span box 80px/);
+    assert.ok(readFileSync(join(cwd, name, rows[0].screenshot)).length > 0);
   }
 });

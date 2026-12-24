@@ -1,0 +1,5 @@
+#support [data-end] {
+  width: 80px;
+  min-width: 0;
+  overflow: hidden;
+}
