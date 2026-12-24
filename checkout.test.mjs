@@ -48,3 +48,56 @@ test('Preact checkout keeps the same text while CSS breaks the button and nested
     assert.match(report[1].reason, /start is right of end.*data-ltr #1 is not in single-line LTR order/);
   }
 });
+
+test('checkout clips only at 320px with evidence per width and stable case IDs', t => {
+  const root = mkdtempSync(join(tmpdir(), 'checkout-widths-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = 'sample/checkout.json';
+  const css = 'sample/checkout-narrow.css';
+  const args = ['run', '--silent', 'check', '--', '--config', config, '--css', css];
+  const control = spawnSync('npm', [...args, '--out', root], { encoding: 'utf8' });
+  assert.equal(control.status, 0, control.stderr);
+  const [first] = JSON.parse(readFileSync(join(root, 'report.json')));
+  assert.equal(first.screenshot, 'case-1.png');
+  assert.equal(first.viewport, undefined);
+
+  const out = join(root, 'both');
+  const cli = spawnSync('npm', [...args, '--widths', '360,320', '--out', out], { encoding: 'utf8' });
+  assert.equal(cli.status, 1, cli.stderr + cli.stdout);
+  assert.match(cli.stdout, /PASS confirm hi 360px/);
+  assert.match(cli.stdout, /FAIL confirm hi 320px horizontal clipping/);
+  const rows = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(rows.map(r => [r.viewport.width, r.component, r.status]), [
+    [360, 'confirm', 'PASS'], [360, 'contact', 'PASS'],
+    [320, 'confirm', 'FAIL'], [320, 'contact', 'PASS']
+  ]);
+  for (const row of rows) {
+    assert.equal(row.viewport.height, 640);
+    const id = row.component === 'confirm' ? 1 : 2;
+    assert.equal(row.screenshot, `case-${id}-${row.viewport.width}px.png`);
+    assert.equal(readFileSync(join(out, row.screenshot)).subarray(1, 4).toString(), 'PNG');
+  }
+
+  // A failure in the first viewport must survive a subsequent clean viewport.
+  const action = spawnSync('bash', ['run-check.sh'], {
+    encoding: 'utf8',
+    env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: config, CSS_FILE: css,
+      REPORT_DIR: root, GLYPHFENCE_WIDTHS: '320,360', GLYPHFENCE_REPORTER: 'ndjson' }
+  });
+  assert.equal(action.status, 1, action.stderr + action.stdout);
+  assert.deepEqual(JSON.parse(action.stdout), {
+    caseId: 'case-1', component: 'confirm', locale: 'hi', check: 'clip', status: 'FAIL',
+    location: '#confirm', viewport: { width: 320, height: 640 }, screenshot: 'case-1-320px.png'
+  });
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'report.json'))).map(r => r.viewport.width),
+    [320, 320, 360, 360]);
+});
+
+test('CLI rejects repeated, malformed or excessive viewport widths', () => {
+  for (const widths of ['', '320,', '320,320', '239', '3841', '320.5', '320px',
+    '240,241,242,243,244,245,246,247,248', '320 --widths=360']) {
+    const run = spawnSync('node', ['check.mjs', ...('--widths=' + widths).split(' ')], { encoding: 'utf8' });
+    assert.equal(run.status, 2, widths);
+    assert.match(run.stderr, /Expected --widths/);
+  }
+});

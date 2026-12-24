@@ -1,0 +1,4 @@
+/* Synthetic compact checkout regression. Keep the regular layout intact. */
+@media (max-width: 340px) {
+  #confirm { width: 104px; }
+}

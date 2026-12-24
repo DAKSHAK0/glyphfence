@@ -84,6 +84,37 @@ RTL and overflow analysis with Playwright. This example shows how to specify
 a component rule directly in GlyphFence, including the intended order
 of characters inside a marked phone field.
 
+### Catch a narrow checkout regression
+
+This CSS override shrinks the Hindi button only at widths up to 340px.
+First run the default 360 × 640 check. Both components pass (exit 0).
+
+```sh
+npm run --silent check -- --config sample/checkout.json --css sample/checkout-narrow.css --out evidence/wide
+```
+
+Now run the same fixture at both widths. Expect exit 1.
+
+```sh
+npm run --silent check -- --config sample/checkout.json --css sample/checkout-narrow.css --widths 360,320 --out evidence/widths
+```
+
+| Width | Hindi confirmation | Arabic contact |
+| --- | --- | --- |
+| 360px | PASS · `case-1-360px.png` | PASS · `case-2-360px.png` |
+| 320px | FAIL · `case-1-320px.png` | PASS · `case-2-320px.png` |
+
+Open `evidence/widths/report.json` for all four measurements. With explicit
+widths each row includes `viewport`, and screenshots include the width.
+Add `--reporter ndjson` to emit just the failure with `caseId` set to
+`case-1` and `viewport.width` set to 320. Use both fields to identify a result.
+
+Pass `--widths` once with 1–8 distinct integers from 240 to 3840 CSS pixels,
+comma-separated without spaces. Each width starts a fresh page in the order
+given. Height stays at 640px. Layout failures allow later widths to run and
+produce exit 1 overall. An input or runtime error stops the run with exit 2.
+Omitting the option keeps the original single viewport and filenames.
+
 ### Collect layout failures as NDJSON
 
 The default reporter is `text`. To collect just the failed cases, run this
@@ -315,6 +346,7 @@ jobs:
         with:
           config: fixtures/cases.json
           out: evidence
+          # widths: "360,320"
           # reporter: ndjson
           # css: fixtures/proposed.css
       - uses: actions/upload-artifact@v4
@@ -368,7 +400,7 @@ The optional CSS and output paths are relative to the working directory.
   `data-start` and `data-end`. The start box must be entirely to the right
   of the end box. This assumes a horizontal, single-row layout.
 
-The viewport is fixed at 360 × 640 CSS pixels. Use static local assets.
+The viewport defaults to 360 × 640 CSS pixels. Use static local assets.
 HTTP(S) requests are blocked in the page. There is no application readiness
 hook, screenshot baseline, glyph validation or translation assessment.
 

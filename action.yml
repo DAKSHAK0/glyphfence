@@ -8,6 +8,10 @@ inputs:
     description: Optional local CSS override for the page
     required: false
     default: ''
+  widths:
+    description: Optional comma-separated viewport widths in CSS pixels (e.g. 360,320)
+    required: false
+    default: ''
   reporter:
     description: 'text for all cases or ndjson for layout failures only'
     required: false
@@ -38,6 +42,7 @@ runs:
         TOOL_DIR: ${{ steps.install.outputs.directory }}
         CASE_FILE: ${{ inputs.config }}
         CSS_FILE: ${{ inputs.css }}
+        GLYPHFENCE_WIDTHS: ${{ inputs.widths }}
         GLYPHFENCE_REPORTER: ${{ inputs.reporter }}
         REPORT_DIR: ${{ inputs.out }}
       run: bash "$GITHUB_ACTION_PATH/run-check.sh"

@@ -8,4 +8,7 @@ args=("--reporter=${GLYPHFENCE_REPORTER:-text}" "--config=$CASE_FILE" "--out=$RE
 if [[ -n "${CSS_FILE:-}" ]]; then
   args+=("--css=$CSS_FILE")
 fi
+if [[ -n "${GLYPHFENCE_WIDTHS:-}" ]]; then
+  args+=("--widths=$GLYPHFENCE_WIDTHS")
+fi
 exec node "$TOOL_DIR/check.mjs" "${args[@]}"

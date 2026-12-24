@@ -188,17 +188,28 @@ async function run() {
   const { values } = parseArgs({ options: {
     config: { type: 'string', default: 'sample/cases.json' },
     css: { type: 'string' },
+    widths: { type: 'string', multiple: true },
     reporter: { type: 'string', default: 'text' },
     out: { type: 'string', default: 'evidence' }
   } });
   if (!['text', 'ndjson'].includes(values.reporter)) throw Error('Expected --reporter text or ndjson');
   const ndjson = values.reporter === 'ndjson';
+  const explicitWidths = values.widths !== undefined;
+  const widths = explicitWidths ? values.widths[0].split(',') : ['360'];
+  if (values.widths?.length > 1 || widths.length > 8 || new Set(widths).size !== widths.length ||
+      widths.some(w => !/^[1-9][0-9]{2,3}$/.test(w) || Number(w) < 240 || Number(w) > 3840)) {
+    throw Error('Expected --widths once with 1–8 distinct comma-separated integers from 240 to 3840');
+  }
   const { base_url, components } = JSON.parse(await readFile(values.config, 'utf8'));
   if (!Array.isArray(components) || !components.length) throw Error('Expected components');
   const url = pathToFileURL(resolve(dirname(values.config), base_url));
   const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
+  const results = [];
+  const failures = join(values.out, 'failures.ndjson');
+
+  async function checkWidth(width) {
+    const viewport = { width, height: 640 };
+    const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(5000);
     await page.route(/^https?:/, route => route.abort());
     await page.goto(url.href);
@@ -209,11 +220,8 @@ async function run() {
         if (face.status === 'error') throw Error('Failed font: ' + face.family);
       }
     });
-    await mkdir(values.out, { recursive: true });
-    const failures = join(values.out, 'failures.ndjson');
-    if (ndjson) await writeFile(failures, '');
-    const results = [];
-    for (const item of components) {
+    const label = explicitWidths ? [width + 'px'] : [];
+    for (const [index, item] of components.entries()) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
       for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping', 'allowArabicIndicDigits', 'allowExtendedArabicIndicDigits']) {
         if (item[flag] !== undefined && (check !== 'rtl' || typeof item[flag] !== 'boolean')) {
@@ -242,30 +250,45 @@ async function run() {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
         reason = error.message.split('\n')[0];
-        console.error(status, name, locale, selector, reason);
+        console.error(status, name, locale, ...label, selector, reason);
       }
-      const caseId = 'case-' + (results.length + 1);
-      const screenshot = caseId + '.png';
+      const caseId = 'case-' + (index + 1);
+      const screenshot = caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png';
       await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
       const result = { component: name, locale, check, status, reason, screenshot };
+      if (explicitWidths) result.viewport = viewport;
       results.push(result);
       if (status === 'ERROR') {
         result.selector = selector;
         break;
       }
       if (!ndjson) {
-        console.log(status, name, locale, reason, join(values.out, screenshot));
+        console.log(status, name, locale, ...label, reason, join(values.out, screenshot));
       } else if (status === 'FAIL') {
         // Keep page content, diagnostics and caller paths out of the CI stream.
         const line = JSON.stringify({
-          caseId, component: name, locale, check, status, location, viewport: page.viewportSize(), screenshot
+          caseId, component: name, locale, check, status, location, viewport, screenshot
         });
         await appendFile(failures, line + '\n');
         console.log(line);
       }
     }
-    await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
-    if (results.at(-1).status === 'ERROR') return 2;
+    await page.close();
+  }
+
+  try {
+    await mkdir(values.out, { recursive: true });
+    if (ndjson) await writeFile(failures, '');
+    for (const width of widths) {
+      try {
+        await checkWidth(Number(width));
+      } catch (error) {
+        if (explicitWidths) throw Error(width + 'px: ' + error.message);
+        throw error;
+      }
+      await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
+      if (results.at(-1).status === 'ERROR') return 2;
+    }
     return Number(results.some(item => item.status === 'FAIL'));
   } finally {
     await browser.close();
