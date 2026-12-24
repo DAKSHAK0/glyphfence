@@ -52,7 +52,8 @@ checks the JSON and PNG signatures.
 ## Mixed-direction phone number
 
 A global direction reset can reorder the digits in an Arabic contact row
-while the label and number stay in place. Run these separately. The first
+while the label and number stay in place. In the broken screenshot,
+the groups read `0123 7946 20 44+` from left to right. Run these separately. The first
 exits 0 and the second exits 1. Compare the two `case-1.png` files.
 
 ```sh
@@ -64,9 +65,10 @@ Inside an `rtl` component, mark a number like
 `<bdi data-end data-ltr dir="ltr">+44 20 7946 0123</bdi>`.
 For each optional `data-ltr` descendant, GlyphFence checks that non-space
 characters advance to the right on one line using browser text ranges.
-Use a single printable ASCII text node with at least two non-space characters.
+Keep the marker visible and use a single printable ASCII text node with at least two non-space characters.
 This narrow check assumes distinct character positions. Avoid ligatures,
-nested markup and transformed text. It does not validate the number itself.
+nested markup and transformed text. It does not validate the number itself or detect truncation. Removing the
+marker disables this optional check.
 
 ## Use the Action in another repository
 

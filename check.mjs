@@ -31,6 +31,9 @@ function inspect(element, { check, locale }) {
   // Box order alone cannot detect bidi reordering within a phone number.
   const tokens = element.querySelectorAll('[data-ltr]');
   function readsLeftToRight(token) {
+    if (!token.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) {
+      throw Error('Expected visible data-ltr marker');
+    }
     const text = token.firstChild;
     if (token.childNodes.length !== 1 || text.nodeType !== Node.TEXT_NODE ||
         !/^[ -~]+$/.test(text.data) || text.data.replaceAll(' ', '').length < 2) {
@@ -50,7 +53,7 @@ function inspect(element, { check, locale }) {
     }
     return true;
   }
-  const reversed = Array.from(tokens).findIndex(token => !readsLeftToRight(token));
+  const reversed = Array.from(tokens, readsLeftToRight).indexOf(false);
   const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
     : tokens.length ? ', single-line LTR order verified' : '';
   return {

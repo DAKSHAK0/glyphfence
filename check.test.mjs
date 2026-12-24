@@ -90,3 +90,22 @@ test('RTL contact row catches reordered phone groups even when both boxes stay o
     assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
   }
 });
+
+test('hidden or malformed LTR markers invalidate the fixture even after a layout failure', t => {
+  const out = mkdtempSync(join(tmpdir(), 'phone-validation-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const config = join(out, 'cases.json');
+  writeFileSync(config, readFileSync('sample/phone.json'));
+  for (const [markup, message] of [
+    ['<bdi data-ltr style="visibility:hidden">+1</bdi>', /Expected visible data-ltr/],
+    ['<bdi data-ltr dir="rtl">+1</bdi><bdi data-ltr>X</bdi>', /Expected data-ltr to contain/]
+  ]) {
+    writeFileSync(join(out, 'phone.html'), `<!doctype html><meta charset="utf-8">
+      <div style="display:flex" dir="rtl" id="support" lang="ar">
+        <span data-start>اتصل بنا</span><span data-end>${markup}</span>
+      </div>`);
+    const run = spawnSync('node', ['check.mjs', '--config', config, '--out', out], { encoding: 'utf8' });
+    assert.equal(run.status, 2, run.stderr + run.stdout);
+    assert.match(run.stderr, message);
+  }
+});
