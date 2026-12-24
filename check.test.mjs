@@ -357,7 +357,7 @@ test('NDJSON keeps case numbers and emits only failed layouts from the CLI and A
   writeFileSync(css, '#shipping { direction: ltr; }');
   const file = join(out, 'failures.ndjson');
   const expected = {
-    caseId: 'case-2', component: 'shipping', locale: 'ar', check: 'rtl', status: 'FAIL',
+    caseId: 'case-2', component: 'shipping', locale: 'ar', check: 'rtl', status: 'FAIL', location: '#shipping',
     viewport: { width: 360, height: 640 }, screenshot: 'case-2.png'
   };
   const cli = spawnSync('npm', ['run', '--silent', 'check', '--', '--reporter', 'ndjson',
@@ -377,7 +377,7 @@ test('NDJSON keeps case numbers and emits only failed layouts from the CLI and A
     assert.equal(readFileSync(file, 'utf8'), run.stdout);
     if (broken) {
       assert.deepEqual(run.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [
-        { ...expected, caseId: 'case-1', component: 'confirm', locale: 'hi', check: 'clip', screenshot: 'case-1.png' },
+        { ...expected, caseId: 'case-1', component: 'confirm', locale: 'hi', check: 'clip', location: '#confirm', screenshot: 'case-1.png' },
         expected
       ]);
     } else assert.equal(run.stdout, '');

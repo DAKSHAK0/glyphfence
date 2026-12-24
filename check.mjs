@@ -4,10 +4,11 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-function inspect(element, {
-  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping,
-  allowArabicIndicDigits, allowExtendedArabicIndicDigits
-}) {
+function inspect(element, { item, ndjson }) {
+  const {
+    selector, check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping,
+    checkLtrAncestorClipping, allowArabicIndicDigits, allowExtendedArabicIndicDigits
+  } = item;
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
   }
@@ -22,7 +23,32 @@ function inspect(element, {
     };
   }
 
-  if (check === 'clip') return horizontalClipping(element);
+  // Only reuse simple IDs from the case file. Arbitrary locators can contain text.
+  function location(target) {
+    if (!ndjson) return;
+    const steps = [];
+    for (let node = target; node; node = node.parentElement) {
+      if (node === element && /^#[a-zA-Z_][a-zA-Z0-9_-]*$/.test(selector)) {
+        steps.unshift(selector);
+        break;
+      }
+      if (node === document.documentElement) {
+        steps.unshift(':root');
+        break;
+      }
+      if (!node.parentElement) return;
+      const position = Array.prototype.indexOf.call(node.parentElement.children, node) + 1;
+      steps.unshift(':nth-child(' + position + ')');
+    }
+    const path = steps.join(' > ');
+    if (document.querySelector(path) === target) return path;
+  }
+
+  if (check === 'clip') {
+    const result = horizontalClipping(element);
+    if (result.failed) result.location = location(element);
+    return result;
+  }
 
   const style = getComputedStyle(element);
   function bounds(selector) {
@@ -114,10 +140,14 @@ function inspect(element, {
     }
   }
   const clipping = [];
+  let clippedToken;
   tokens.forEach((token, index) => {
     const direct = checkLtrClipping && horizontalClipping(token);
     const reason = direct?.failed ? direct.reason : checkLtrAncestorClipping && ancestorClipping(token, index);
-    if (reason) clipping.push(`data-ltr #${index + 1} ${reason}`);
+    if (reason) {
+      clippedToken ??= token;
+      clipping.push(`data-ltr #${index + 1} ${reason}`);
+    }
   });
   const overflowNotes = [...scrollNotes, ...clipping];
   const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
@@ -145,6 +175,7 @@ function inspect(element, {
   const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
     : tokens.length ? ', single-line LTR order verified' : '';
   return {
+    location: location(tokens[reversed] ?? clippedToken ?? element),
     failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch || Boolean(rowReason) || clipping.length > 0,
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
@@ -201,11 +232,12 @@ async function run() {
           !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
       const target = page.locator(selector);
       await target.waitFor({ state: 'visible' });
-      let status, reason;
+      let status, reason, location;
       try {
-        const inspection = await target.evaluate(inspect, item);
+        const inspection = await target.evaluate(inspect, { item, ndjson });
         status = inspection.failed ? 'FAIL' : 'PASS';
         reason = inspection.reason;
+        location = inspection.location;
       } catch (error) {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
@@ -226,7 +258,7 @@ async function run() {
       } else if (status === 'FAIL') {
         // Keep page content, diagnostics and caller paths out of the CI stream.
         const line = JSON.stringify({
-          caseId, component: name, locale, check, status, viewport: page.viewportSize(), screenshot
+          caseId, component: name, locale, check, status, location, viewport: page.viewportSize(), screenshot
         });
         await appendFile(failures, line + '\n');
         console.log(line);

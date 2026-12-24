@@ -1,0 +1,7 @@
+{
+  "base_url": "checkout.html",
+  "components": [
+    { "name": "confirm", "selector": "#confirm", "locale": "hi", "check": "clip" },
+    { "name": "contact", "selector": "#contact", "locale": "ar", "check": "rtl", "expectedLtrCount": 1 }
+  ]
+}

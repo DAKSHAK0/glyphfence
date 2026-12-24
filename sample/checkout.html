@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · GlyphFence</title>
+<style>
+  @font-face {
+    font-family: Hindi;
+    src: url(../node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff2);
+  }
+  @font-face {
+    font-family: Arabic;
+    src: url(../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2);
+  }
+  body { background: #f1f3ef; color: #183a34; font: 16px system-ui; }
+  main { max-width: 320px; margin: 32px auto; background: white; border-radius: 18px; padding: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  p { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; }
+  #contact { font: 18px Arabic; border-block: 1px solid #c7ded6; }
+  bdi { font: 16px monospace; white-space: nowrap; }
+  button { width: 100%; background: #14564a; color: white; font: 20px/36px Hindi;
+    border: none; border-radius: 10px; padding: 8px; white-space: nowrap; overflow: hidden; }
+</style>
+<main></main>
+<script src="../node_modules/preact/dist/preact.umd.js"></script>
+<script>
+  const { h, render } = preact;
+  function Checkout({ phone, total }) {
+    return h('section', null,
+      h('h1', null, 'Review order'),
+      h('p', null, 'Order total', h('strong', null, total)),
+      h('p', { id: 'contact', lang: 'ar', dir: 'rtl' },
+        h('span', { 'data-start': '' }, 'هاتف التوصيل'),
+        h('bdi', { 'data-end': '', 'data-ltr': '', dir: 'ltr' }, phone)),
+      h('button', { id: 'confirm', lang: 'hi', type: 'button' }, 'ऑर्डर की पुष्टि करें'));
+  }
+  render(h(Checkout, { phone: '+44 20 7946 0123', total: '£42.00' }), document.querySelector('main'));
+</script>
+</html>

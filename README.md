@@ -1,5 +1,7 @@
 # GlyphFence · Locale Layout CI
 
+GlyphFence checks explicit layout rules on rendered components and gives you a screenshot for each case.
+
 Run two layout assertions against local checkout components in headless Chromium.
 The Hindi confirmation button must fit its text. In the Arabic shipping row,
 the label must sit to the right of the arrow. Both defects are synthetic.
@@ -48,6 +50,40 @@ and ends with an `ERROR` row including the selector and reason. Later cases
 were not checked. Setup, lookup or screenshot failures can leave no current
 report, so use a fresh directory for each run.
 
+## Before and after in a Preact checkout
+
+After quickstart setup, open [the checkout](sample/checkout.html) locally
+or run the checks below. The page uses the locked Preact development
+dependency to render a checkout component from props. No build or server
+is required. This is a synthetic display, with no payment flow.
+
+```sh
+npm run --silent check -- --config sample/checkout.json --out evidence/checkout/clean
+```
+
+Both checks pass (exit 0). Now change only CSS. The next command exits 1.
+
+```sh
+npm run --silent check -- --config sample/checkout.json --css sample/checkout-regression.css --reporter ndjson --out evidence/checkout/broken
+```
+
+Compare the matching PNGs under `evidence/checkout/clean` and
+`evidence/checkout/broken`. The strings stay identical at 360 × 640 CSS pixels.
+
+| Screenshot | Reported location | CSS regression |
+| --- | --- | --- |
+| `case-1.png` | `#confirm` | A 104px button cuts off the Hindi confirmation |
+| `case-2.png` | `#contact > :nth-child(2)` | The phone groups reorder inside the Arabic delivery row while the label stays on the right |
+
+The second location identifies the nested phone element. Use it with
+`document.querySelector()` on the same rendered page. The detailed
+measurements and reasons are in `evidence/checkout/broken/report.json`.
+
+[DocuSign Pangaea](https://github.com/docusign/pangaea#readme) also documents
+RTL and overflow analysis with Playwright. This example shows how to specify
+a component rule directly in GlyphFence, including the intended order
+of characters inside a marked phone field.
+
 ### Collect layout failures as NDJSON
 
 The default reporter is `text`. To collect just the failed cases, run this
@@ -61,12 +97,18 @@ The checker prints two JSON lines and saves the same lines in
 `evidence/ci/failures.ndjson`. The first line is
 
 ```json
-{"caseId":"case-1","component":"confirm","locale":"hi","check":"clip","status":"FAIL","viewport":{"width":360,"height":640},"screenshot":"case-1.png"}
+{"caseId":"case-1","component":"confirm","locale":"hi","check":"clip","status":"FAIL","location":"#confirm","viewport":{"width":360,"height":640},"screenshot":"case-1.png"}
 ```
 
 `caseId` follows the one-based position in the original config, including
 passing cases. The viewport is in CSS pixels. Component and locale come
-from config. The stream omits page text, selectors, reasons and local paths.
+from config. The stream omits page text, arbitrary locator strings, reasons and local paths.
+`location` is a CSS path verified against the current document. It uses
+a simple ID from the case config or a structural path from `:root`.
+For nested LTR failures it points to the first reordered marker, then
+the first clipped marker if none reordered. Otherwise it identifies the
+component. The path may change if the DOM changes. It is omitted when
+the element cannot be addressed from the document, such as inside a shadow root.
 Use the screenshot filename to find the detailed entry in `report.json`.
 Screenshots can show page content. Share only `failures.ndjson` if the rest
 of the evidence is sensitive.
