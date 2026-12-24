@@ -388,5 +388,5 @@ test('unknown reporter exits 2 without emitting a layout failure', () => {
   const run = spawnSync('node', ['check.mjs', '--reporter', 'invalid'], { encoding: 'utf8' });
   assert.equal(run.status, 2);
   assert.equal(run.stdout, '');
-  assert.match(run.stderr, /Expected --reporter text or ndjson/);
+  assert.match(run.stderr, /Expected --reporter text, ndjson or grouped/);
 });

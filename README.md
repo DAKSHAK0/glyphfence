@@ -50,6 +50,50 @@ and ends with an `ERROR` row including the selector and reason. Later cases
 were not checked. Setup, lookup or screenshot failures can leave no current
 report, so use a fresh directory for each run.
 
+## Try the standalone starter
+
+Copy [sample/starter](sample/starter) into a caller repository as
+`fixtures/` for the [Action example](#use-the-action-in-another-repository).
+It contains just HTML, a JSON config and optional regression CSS. The page
+uses system fonts and needs no app packages, build step or server. It
+reserves a fixed label width so the overflow check works even if the
+installed fonts differ. Glyph availability can affect the screenshots.
+
+For a local run after quickstart setup, run this from the GlyphFence root.
+All six checks pass (exit 0).
+
+```sh
+npm run --silent check -- --config sample/starter/cases.json --widths 360,320,280 --reporter grouped --out evidence/starter-clean
+```
+
+Inject the synthetic breakpoints (exit 1). The Hindi button narrows at
+340px and below. The Arabic shipping row reverses at 300px and below.
+
+```sh
+npm run --silent check -- --config sample/starter/cases.json --widths 360,320,280 --reporter grouped --css sample/starter/narrow.css --out evidence/starter
+```
+
+```text
+360x640 PASS 2 FAIL 0 ERROR 0
+320x640 PASS 1 FAIL 1 ERROR 0
+  FAIL case-1 case-1-320px.png
+280x640 PASS 0 FAIL 2 ERROR 0
+  FAIL case-1 case-1-280px.png
+  FAIL case-2 case-2-280px.png
+```
+
+`evidence/starter/viewports.json` lists groups in requested order, including
+clean widths. Each has a viewport, pass count, failures and inspection errors.
+Entries link case IDs to configured component names, locales, checks and PNG
+filenames. The summary logs only dimensions, counts, generated IDs and filenames.
+Screenshots can contain page text. Keep them private when appropriate.
+
+`complete` means all cases ran, even if some failed. A visible component
+inspection error gives a partial summary with `complete: false` and exit 2.
+Always check the exit code and use a fresh folder because setup or lookup
+errors can leave no current summary. The default text reporter and
+`report.json` format are unchanged.
+
 ## Before and after in a Preact checkout
 
 After quickstart setup, open [the checkout](sample/checkout.html) locally
@@ -325,8 +369,8 @@ a required row paired with a zero count is an input error (exit 2).
 
 ## Use the Action in another repository
 
-Commit a static page, its fonts and a case file such as `fixtures/cases.json`
-using the format below. Save this as `.github/workflows/locale.yml` in the
+Start with the three [starter files](sample/starter) under `fixtures/`, or
+commit your own static page, fonts and `fixtures/cases.json`. Save this as `.github/workflows/locale.yml` in the
 calling repository. For repeatable runs, replace `main` with a reviewed full
 commit SHA.
 
@@ -346,9 +390,9 @@ jobs:
         with:
           config: fixtures/cases.json
           out: evidence
-          # widths: "360,320"
-          # reporter: ndjson
-          # css: fixtures/proposed.css
+          widths: "360,320,280"
+          reporter: grouped
+          # css: fixtures/narrow.css
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -361,7 +405,11 @@ jobs:
 The Action installs Node 24, its own dependencies in a temporary directory
 and Chromium with system dependencies on Ubuntu. It leaves the caller's
 node_modules alone. Install any dependencies required by your page yourself
-before this step. In particular, the bundled sample expects its own npm ci.
+before this step. The starter works as copied. Other bundled examples need
+their own `npm ci` for Fontsource or Preact.
+
+Uncomment `css: fixtures/narrow.css` to reproduce the starter failures.
+The step fails as intended. Open `viewports.json` in the uploaded artifact.
 
 Set `reporter: ndjson` to collect `evidence/failures.ndjson` in the artifact.
 Read that file directly because Action logs also include setup output.
@@ -378,7 +426,8 @@ Dependency installation errors fail before the checker runs.
 
 Once the files are in a repository on its default branch, select **Actions →
 GlyphFence → Run workflow**. The manual workflow tests the CLI and runs
-the clean controls. Select **Inject both sample defects** to also run the
+the clean controls. It also verifies the starter’s expected failure groups
+and saves them under `starter/` in the artifact. Select **Inject both sample defects** to also run the
 deliberate failures and turn the job red. Download the **locale-layout**
 artifact for the evidence, retained for seven days. No push or PR trigger
 is enabled. Use trusted fixtures and synthetic data only. The HTML can execute

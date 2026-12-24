@@ -13,7 +13,7 @@ inputs:
     required: false
     default: ''
   reporter:
-    description: 'text for all cases or ndjson for layout failures only'
+    description: 'text for all cases, ndjson for layout failures, or grouped for viewport summaries'
     required: false
     default: text
   out:

@@ -26,6 +26,26 @@ jobs:
         with:
           config: sample/cases.json
           out: evidence/clean
+      - name: Exercise the standalone starter with known layout failures
+        id: starter
+        continue-on-error: true
+        uses: ./
+        with:
+          config: sample/starter/cases.json
+          css: sample/starter/narrow.css
+          widths: '360,320,280'
+          reporter: grouped
+          out: evidence/starter
+      - name: Verify the expected viewport failures
+        run: |
+          test "${{ steps.starter.outcome }}" = failure
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const { complete, groups } = require('./evidence/starter/viewports.json');
+          assert.equal(complete, true);
+          assert.deepEqual(groups.map(g => [g.viewport.width, g.passed, g.failures.map(f => f.caseId)]),
+            [[360, 2, []], [320, 1, ['case-1']], [280, 0, ['case-1', 'case-2']]]);
+          JS
       - name: Demonstrate synthetic failures
         if: inputs.inject
         run: npm run check -- --css sample/regression.css --out evidence/broken

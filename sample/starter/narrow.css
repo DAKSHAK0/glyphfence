@@ -1,0 +1,7 @@
+/* Two synthetic breakpoints, independent of the installed fonts. */
+@media (max-width: 340px) {
+  #confirm { width: 80px; text-align: left; }
+}
+@media (max-width: 300px) {
+  #shipping { flex-direction: row-reverse; }
+}

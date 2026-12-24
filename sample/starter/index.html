@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Order controls</title>
+<style>
+  body { margin: 12px; color: #143e35; font: 18px sans-serif; }
+  button, nav { box-sizing: border-box; width: 100%; padding: 12px; border-radius: 8px; }
+  button { border: none; background: #14564a; color: white; font: inherit; overflow: hidden; }
+  /* Reserve space for a full label even when the system font changes. */
+  button span { display: block; width: 210px; margin: auto; white-space: nowrap; }
+  nav { display: flex; justify-content: space-between; background: #e5f1ed; margin-top: 12px; }
+</style>
+<button lang="hi" id="confirm"><span>ऑर्डर की पुष्टि करें</span></button>
+<nav lang="ar" id="shipping" dir="rtl">
+  <span data-start>عنوان الشحن</span>
+  <span data-end>←</span>
+</nav>

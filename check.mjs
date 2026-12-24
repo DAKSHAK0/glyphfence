@@ -192,8 +192,9 @@ async function run() {
     reporter: { type: 'string', default: 'text' },
     out: { type: 'string', default: 'evidence' }
   } });
-  if (!['text', 'ndjson'].includes(values.reporter)) throw Error('Expected --reporter text or ndjson');
+  if (!['text', 'ndjson', 'grouped'].includes(values.reporter)) throw Error('Expected --reporter text, ndjson or grouped');
   const ndjson = values.reporter === 'ndjson';
+  const grouped = values.reporter === 'grouped';
   const explicitWidths = values.widths !== undefined;
   const widths = explicitWidths ? values.widths[0].split(',') : ['360'];
   if (values.widths?.length > 1 || widths.length > 8 || new Set(widths).size !== widths.length ||
@@ -205,10 +206,12 @@ async function run() {
   const url = pathToFileURL(resolve(dirname(values.config), base_url));
   const browser = await chromium.launch();
   const results = [];
+  const groups = [];
   const failures = join(values.out, 'failures.ndjson');
 
   async function checkWidth(width) {
     const viewport = { width, height: 640 };
+    const group = { viewport, passed: 0, failures: [], errors: [] };
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(5000);
     await page.route(/^https?:/, route => route.abort());
@@ -250,7 +253,7 @@ async function run() {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
         reason = error.message.split('\n')[0];
-        console.error(status, name, locale, ...label, selector, reason);
+        if (!grouped) console.error(status, name, locale, ...label, selector, reason);
       }
       const caseId = 'case-' + (index + 1);
       const screenshot = caseId + (explicitWidths ? '-' + width + 'px' : '') + '.png';
@@ -258,10 +261,18 @@ async function run() {
       const result = { component: name, locale, check, status, reason, screenshot };
       if (explicitWidths) result.viewport = viewport;
       results.push(result);
+      if (grouped) {
+        if (status === 'PASS') group.passed++;
+        else {
+          const entries = status === 'FAIL' ? group.failures : group.errors;
+          entries.push({ caseId, component: name, locale, check, screenshot });
+        }
+      }
       if (status === 'ERROR') {
         result.selector = selector;
         break;
       }
+      if (grouped) continue;
       if (!ndjson) {
         console.log(status, name, locale, ...label, reason, join(values.out, screenshot));
       } else if (status === 'FAIL') {
@@ -274,6 +285,14 @@ async function run() {
       }
     }
     await page.close();
+    if (grouped) {
+      groups.push(group);
+      // Keep log lines independent of page content, selectors and caller metadata.
+      console.log(width + 'x' + viewport.height, 'PASS', group.passed,
+        'FAIL', group.failures.length, 'ERROR', group.errors.length);
+      for (const entry of group.failures) console.log('  FAIL', entry.caseId, entry.screenshot);
+      for (const entry of group.errors) console.error('  ERROR', entry.caseId, entry.screenshot);
+    }
   }
 
   try {
@@ -287,6 +306,10 @@ async function run() {
         throw error;
       }
       await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
+      if (grouped) {
+        const complete = groups.length === widths.length && !groups.at(-1).errors.length;
+        await writeFile(join(values.out, 'viewports.json'), JSON.stringify({ complete, groups }, null, 2) + '\n');
+      }
       if (results.at(-1).status === 'ERROR') return 2;
     }
     return Number(results.some(item => item.status === 'FAIL'));
