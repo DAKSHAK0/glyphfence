@@ -4,13 +4,13 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow }) {
+function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping }) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
   }
-  const style = getComputedStyle(element);
-  if (check === 'clip') {
-    const { scrollWidth, clientWidth } = element;
+  function horizontalClipping(target) {
+    const style = getComputedStyle(target);
+    const { scrollWidth, clientWidth } = target;
     const failed = ['hidden', 'clip'].includes(style.overflowX) && scrollWidth > clientWidth;
     return {
       failed,
@@ -19,6 +19,9 @@ function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow }) {
     };
   }
 
+  if (check === 'clip') return horizontalClipping(element);
+
+  const style = getComputedStyle(element);
   function bounds(selector) {
     const matches = element.querySelectorAll(selector);
     if (matches.length !== 1 || !matches[0].checkVisibility({ checkVisibilityCSS: true }) ||
@@ -54,6 +57,13 @@ function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow }) {
     return true;
   }
   const reversed = Array.from(tokens, readsLeftToRight).indexOf(false);
+  const clipping = [];
+  if (checkLtrClipping) {
+    tokens.forEach((token, index) => {
+      const result = horizontalClipping(token);
+      if (result.failed) clipping.push(`data-ltr #${index + 1} ${result.reason}`);
+    });
+  }
   const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
   const countReason = countMismatch
     ? `, expected ${expectedLtrCount} data-ltr markers, found ${tokens.length}` : '';
@@ -79,10 +89,11 @@ function inspect(element, { check, locale, expectedLtrCount, expectedLtrRow }) {
   const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
     : tokens.length ? ', single-line LTR order verified' : '';
   return {
-    failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch || Boolean(rowReason),
+    failed: style.direction !== 'rtl' || !ordered || reversed >= 0 || countMismatch || Boolean(rowReason) || clipping.length > 0,
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
-      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason + countReason + rowReason
+      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' +
+      tokenReason + countReason + rowReason + (clipping.length ? ', ' + clipping.join(', ') : '')
   };
 }
 
@@ -112,6 +123,10 @@ async function run() {
     const results = [];
     for (const item of components) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
+      if (item.checkLtrClipping !== undefined &&
+          (check !== 'rtl' || typeof item.checkLtrClipping !== 'boolean')) {
+        throw Error('checkLtrClipping requires a boolean on an rtl case');
+      }
       if (expectedLtrRow !== undefined && (check !== 'rtl' || typeof expectedLtrRow !== 'string' ||
           !expectedLtrRow.trim() || expectedLtrCount === 0)) {
         throw Error('expectedLtrRow requires a nonempty row name on an rtl case allowing markers');

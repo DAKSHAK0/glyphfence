@@ -1,0 +1,6 @@
+#support [data-ltr] {
+  width: 80px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

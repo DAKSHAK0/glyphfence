@@ -71,8 +71,31 @@ For each optional `data-ltr` descendant, GlyphFence checks that non-space
 characters advance to the right on one line using browser text ranges.
 Keep the marker visible and use a single printable ASCII text node with at least two non-space characters.
 This narrow check assumes distinct character positions. Avoid ligatures,
-nested markup and transformed text. It does not validate the number itself
-or detect truncation.
+nested markup and transformed text. The order check alone can pass even
+when the end of the number is cut off.
+
+### Check horizontal clipping on marked fields
+
+The phone sample opts in with `"checkLtrClipping": true` on its `rtl` case.
+Compare the clean phone screenshot above with this synthetic failure (exit 1).
+
+```sh
+npm run check -- --config sample/phone.json --css sample/phone-clipped.css --out evidence/clipped
+```
+
+The 80px field preserves character order but hides the final digits.
+The report identifies each clipped marker by index and lists its content
+width, box width and overflow mode. GlyphFence compares `scrollWidth` to
+`clientWidth` on each marked element whose own computed `overflow-x` is
+`hidden` or `clip`. Visible overflow passes. Omit the flag or set it to
+`false` to keep the original behavior.
+
+This checks horizontal box overflow only. It can flag intentional ellipses
+and misses clipping by ancestors, vertical clipping and obscuring overlays.
+It does not read pixels or verify the number. Only existing markers are
+checked, so use a count when a marker is required.
+
+### Require a marker count
 
 To catch a removed marker, set `"expectedLtrCount": 1` on the `rtl` component
 in your JSON config, as in [the phone sample](sample/phone.json). The CLI

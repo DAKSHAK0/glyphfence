@@ -211,3 +211,39 @@ test('Action preserves earlier results and identifies a visible component with i
   assert.match(rows[1].reason, /Expected visible data-ltr marker/);
   for (const row of rows) assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
 });
+
+test('Action distinguishes clipped LTR text from visible overflow and legacy order checks', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'phone-fit-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const sample = JSON.parse(readFileSync('sample/phone.json'));
+  sample.base_url = join(import.meta.dirname, 'sample/phone.html');
+  const component = sample.components[0];
+  sample.components.push({ ...component, name: 'legacy', checkLtrClipping: undefined },
+    { ...component, name: 'disabled', checkLtrClipping: false });
+  const css = readFileSync('sample/phone-clipped.css', 'utf8');
+  for (const overflow of ['hidden', 'clip', 'visible', 'invalid']) {
+    if (overflow === 'invalid') component.checkLtrClipping = 'false';
+    writeFileSync(join(cwd, 'cases.json'), JSON.stringify(sample));
+    writeFileSync(join(cwd, 'narrow.css'), css.replace('hidden', overflow));
+    const run = spawnSync('bash', [join(import.meta.dirname, 'run-check.sh')], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'cases.json',
+        CSS_FILE: 'narrow.css', REPORT_DIR: overflow }
+    });
+    if (overflow === 'invalid') {
+      assert.equal(run.status, 2);
+      assert.match(run.stderr, /checkLtrClipping requires a boolean/);
+      continue;
+    }
+    const clipped = overflow !== 'visible';
+    assert.equal(run.status, Number(clipped), run.stdout + run.stderr);
+    const rows = JSON.parse(readFileSync(join(cwd, overflow, 'report.json')));
+    assert.deepEqual(rows.map(row => row.status), [clipped ? 'FAIL' : 'PASS', 'PASS', 'PASS']);
+    assert.match(rows[0].reason, /single-line LTR order verified/);
+    if (clipped) {
+      assert.match(rows[0].reason, /data-ltr #1 horizontal clipping \(content \d+px, box 80px/);
+      assert.ok(rows[0].reason.includes('overflow ' + overflow));
+    }
+    assert.ok(readFileSync(join(cwd, overflow, rows[0].screenshot)).length > 0);
+  }
+});
