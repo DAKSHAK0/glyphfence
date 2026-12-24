@@ -1,0 +1,7 @@
+{
+  "base_url": "index.html",
+  "components": [
+    { "name": "confirm", "selector": "#confirm", "locale": "hi", "check": "clip" },
+    { "name": "shipping", "selector": "#shipping", "locale": "ar", "check": "rtl" }
+  ]
+}

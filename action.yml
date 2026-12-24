@@ -1,0 +1,38 @@
+name: GlyphFence
+description: Check horizontal clipping and RTL order on a local HTML page
+inputs:
+  config:
+    description: Path to a JSON case file in the caller's checkout
+    required: true
+  css:
+    description: Optional local CSS override for the page
+    required: false
+    default: ''
+  out:
+    description: Directory for report.json and component screenshots
+    required: false
+    default: evidence
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Install the checker in a temporary directory
+      id: install
+      shell: bash
+      run: |
+        tool="$(mktemp -d "$RUNNER_TEMP/glyphfence.XXXXXXXX")"
+        cp "$GITHUB_ACTION_PATH"/{package.json,package-lock.json,check.mjs} "$tool/"
+        cd "$tool"
+        npm ci --ignore-scripts
+        ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+        echo "directory=$tool" >> "$GITHUB_OUTPUT"
+    - name: Inspect the caller's components
+      shell: bash
+      env:
+        TOOL_DIR: ${{ steps.install.outputs.directory }}
+        CASE_FILE: ${{ inputs.config }}
+        CSS_FILE: ${{ inputs.css }}
+        REPORT_DIR: ${{ inputs.out }}
+      run: bash "$GITHUB_ACTION_PATH/run-check.sh"

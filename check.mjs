@@ -1,0 +1,88 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright';
+
+function inspect(element, { check, locale }) {
+  if (element.lang !== locale || !element.innerText.trim()) {
+    throw Error('Expected nonempty text and lang=' + locale);
+  }
+  const style = getComputedStyle(element);
+  if (check === 'clip') {
+    const { scrollWidth, clientWidth } = element;
+    const failed = ['hidden', 'clip'].includes(style.overflowX) && scrollWidth > clientWidth;
+    return {
+      failed,
+      reason: (failed ? 'horizontal clipping' : 'no horizontal clipping') +
+        ' (content ' + scrollWidth + 'px, box ' + clientWidth + 'px, overflow ' + style.overflowX + ')'
+    };
+  }
+
+  function bounds(selector) {
+    const matches = element.querySelectorAll(selector);
+    if (matches.length !== 1 || !matches[0].checkVisibility({ checkVisibilityCSS: true }) ||
+        !matches[0].getBoundingClientRect().width) throw Error('Expected one visible ' + selector);
+    return matches[0].getBoundingClientRect();
+  }
+  const start = bounds('[data-start]');
+  const end = bounds('[data-end]');
+  const ordered = start.left >= end.right;
+  return {
+    failed: style.direction !== 'rtl' || !ordered,
+    reason: 'direction=' + style.direction + ', start ' +
+      (ordered ? 'is right of end' : 'must be right of end') +
+      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)'
+  };
+}
+
+async function run() {
+  const { values } = parseArgs({ options: {
+    config: { type: 'string', default: 'sample/cases.json' },
+    css: { type: 'string' },
+    out: { type: 'string', default: 'evidence' }
+  } });
+  const { base_url, components } = JSON.parse(await readFile(values.config, 'utf8'));
+  if (!Array.isArray(components) || !components.length) throw Error('Expected components');
+  const url = pathToFileURL(resolve(dirname(values.config), base_url));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
+    page.setDefaultTimeout(5000);
+    await page.route(/^https?:/, route => route.abort());
+    await page.goto(url.href);
+    if (values.css) await page.addStyleTag({ path: values.css });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (const face of document.fonts) {
+        if (face.status === 'error') throw Error('Failed font: ' + face.family);
+      }
+    });
+    await mkdir(values.out, { recursive: true });
+    const results = [];
+    for (const item of components) {
+      const { name, locale, selector, check } = item;
+      if (![name, locale, selector].every(v => typeof v === 'string' && v.trim()) ||
+          !['clip', 'rtl'].includes(check)) throw Error('Invalid component: ' + JSON.stringify(item));
+      const target = page.locator(selector);
+      await target.waitFor({ state: 'visible' });
+      const { failed, reason } = await target.evaluate(inspect, item);
+      const screenshot = 'case-' + (results.length + 1) + '.png';
+      await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
+      const status = failed ? 'FAIL' : 'PASS';
+      results.push({ component: name, locale, check, status, reason, screenshot });
+      console.log(status, name, locale, reason, join(values.out, screenshot));
+    }
+    await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
+    return Number(results.some(item => item.status === 'FAIL'));
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  process.exitCode = await run();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 2;
+}

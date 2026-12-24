@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Checkout layout fixtures</title>
+<style>
+  @font-face {
+    font-family: Hindi;
+    src: url(../node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff2);
+  }
+  @font-face {
+    font-family: Arabic;
+    src: url(../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2);
+  }
+  button {
+    display: block;
+    width: 320px;
+    margin: 20px;
+    padding: 12px 24px;
+    border: 0;
+    border-radius: 12px;
+    background: #134539;
+    color: white;
+    font: 22px/40px Hindi;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #shipping {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #e5f1ed;
+    color: #134539;
+    font-family: Arabic;
+  }
+</style>
+<button id="confirm" lang="hi">ऑर्डर की पुष्टि करें</button>
+<button id="shipping" lang="ar" dir="rtl">
+  <span data-start>عنوان الشحن</span>
+  <span data-end aria-hidden="true">←</span>
+</button>

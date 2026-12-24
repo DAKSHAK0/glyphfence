@@ -1,0 +1,38 @@
+name: GlyphFence
+on:
+  workflow_dispatch:
+    inputs:
+      inject:
+        description: Inject both sample defects and expect a red check
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm test
+      - name: Check clean controls
+        uses: ./
+        with:
+          config: sample/cases.json
+          out: evidence/clean
+      - name: Demonstrate synthetic failures
+        if: inputs.inject
+        run: npm run check -- --css sample/regression.css --out evidence/broken
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: locale-layout
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7

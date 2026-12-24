@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+for (const broken of [false, true]) {
+  test(broken ? 'both injected defects exit 1' : 'both controls exit 0', t => {
+    const out = mkdtempSync(join(tmpdir(), 'locale-layout-'));
+    t.after(() => rmSync(out, { recursive: true, force: true }));
+    const args = ['run', 'check', '--', '--out', out];
+    if (broken) args.push('--css', 'sample/regression.css');
+    const run = spawnSync('npm', args, { encoding: 'utf8' });
+    assert.equal(run.status, Number(broken), run.stdout + run.stderr);
+    const report = JSON.parse(readFileSync(join(out, 'report.json')));
+    assert.deepEqual(report.map(r => [r.component, r.locale]), [['confirm', 'hi'], ['shipping', 'ar']]);
+    assert.match(report[0].reason, broken ? /^horizontal clipping/ : /^no horizontal clipping/);
+    assert.match(report[1].reason, broken ? /rtl, start must/ : /rtl, start is/);
+    assert.equal(new Set(report.map(r => r.screenshot)).size, 2);
+    for (const row of report) {
+      assert.equal(row.status, broken ? 'FAIL' : 'PASS');
+      const png = readFileSync(join(out, row.screenshot));
+      assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    }
+  });
+}
+
+test('missing config exits 2', () => {
+  const run = spawnSync('npm', ['run', 'check', '--', '--config', 'missing.json']);
+  assert.equal(run.status, 2);
+  assert.match(run.stderr.toString(), /ENOENT/);
+});
+
+test('an RTL-only regression leaves Hindi green and still exits 1', t => {
+  const out = mkdtempSync(join(tmpdir(), 'locale-layout-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const css = join(out, 'rtl.css');
+  writeFileSync(css, '#shipping { direction: ltr; }');
+  const run = spawnSync('npm', ['run', 'check', '--', '--css', css, '--out', out]);
+  assert.equal(run.status, 1, run.stderr.toString());
+  const report = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.deepEqual(report.map(r => r.status), ['PASS', 'FAIL']);
+  assert.match(report[1].reason, /direction=ltr/);
+});
+
+// Caller-owned markup, with neither the sample selectors nor injected CSS.
+test('Action entry point reads independent clean and broken pages from caller cwd', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'caller project '));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, 'my cases.json'), JSON.stringify({
+    base_url: 'page.html',
+    components: [
+      { name: 'message', locale: 'hi', selector: 'p', check: 'clip' },
+      { name: 'menu', locale: 'ar', selector: 'nav', check: 'rtl' }
+    ]
+  }));
+  for (const broken of [false, true]) {
+    writeFileSync(join(cwd, 'page.html'), `<!doctype html><meta charset="utf-8">
+      <p lang="hi" style="overflow:clip;white-space:nowrap;width:${broken ? 12 : 300}px">स्वागत है</p>
+      <nav lang="ar" dir="rtl" style="display:flex;justify-content:space-between">
+        <b data-${broken ? 'end' : 'start'}>القائمة</b>
+        <i data-${broken ? 'start' : 'end'}>رجوع</i>
+      </nav>`);
+    const out = broken ? 'bad result' : 'good result';
+    const run = spawnSync('bash', [join(import.meta.dirname, 'run-check.sh')], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'my cases.json',
+        CSS_FILE: '', REPORT_DIR: out }
+    });
+    assert.equal(run.status, Number(broken), run.stderr + run.stdout);
+    const report = JSON.parse(readFileSync(join(cwd, out, 'report.json')));
+    assert.deepEqual(report.map(r => r.status), broken ? ['FAIL', 'FAIL'] : ['PASS', 'PASS']);
+  }
+});

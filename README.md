@@ -1,0 +1,134 @@
+# GlyphFence · Locale Layout CI
+
+Run two layout assertions against local checkout components in headless Chromium.
+The Hindi confirmation button must fit its text. In the Arabic shipping row,
+the label must sit to the right of the arrow. Both defects are synthetic.
+
+## Quickstart
+
+Use Linux x86-64, Node.js 24 and npm. Run from the repository root. Setup needs network access for npm and Playwright.
+
+```sh
+npm ci
+npx playwright install chromium --only-shell
+npm run check
+```
+
+On a minimal Ubuntu runner missing Chromium libraries, replace the install
+line with `npx playwright install --with-deps chromium --only-shell` (requires
+privileges to install system packages). Noto fonts come from the locked
+Fontsource dependencies. No application server or API key is required.
+
+Expect exit 0 and these line prefixes, followed by measurements and PNG paths.
+
+```text
+PASS confirm hi no horizontal clipping
+PASS shipping ar direction=rtl, start is right of end
+```
+
+To inject both regressions, run the following separately. **Exit 1 is expected.**
+
+```sh
+npm run check -- --css sample/regression.css --out evidence/broken
+```
+
+```text
+FAIL confirm hi horizontal clipping
+FAIL shipping ar direction=rtl, start must be right of end
+```
+
+Compare `evidence/report.json` with `evidence/broken/report.json`.
+Each array entry includes component, locale, check, status, reason and
+screenshot filename relative to that report. Open case-1.png for Hindi and
+case-2.png for Arabic in each directory. Reusing an output directory overwrites
+matching files. Exit 2 means a setup or input error. Disregard prior evidence
+in that directory if the run did not finish.
+
+Run `npm test` to exercise the CLI with controls, both failures, a single RTL
+failure and a missing config. An independent caller test also checks clean and broken
+HTML through the Action shell entry point without injecting CSS. The suite expects the failing exit codes and
+checks the JSON and PNG signatures.
+
+## Use the Action in another repository
+
+Commit a static page, its fonts and a case file such as `fixtures/cases.json`
+using the format below. Save this as `.github/workflows/locale.yml` in the
+calling repository. For repeatable runs, replace `main` with a reviewed full
+commit SHA.
+
+```yaml
+name: Check localized components
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: DAKSHAK0/glyphfence@main
+        with:
+          config: fixtures/cases.json
+          out: evidence
+          # css: fixtures/proposed.css
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
+```
+
+The Action installs Node 24, its own dependencies in a temporary directory
+and Chromium with system dependencies on Ubuntu. It leaves the caller's
+node_modules alone. Install any dependencies required by your page yourself
+before this step. In particular, the bundled sample expects its own npm ci.
+
+All three inputs resolve from the caller's checkout. `config` is required,
+`css` defaults to no override and `out` defaults to `evidence`. Use a fresh
+output folder containing only files intended for upload. The shell passes
+through the checker's exit code (0 clean, 1 layout failures, 2 invalid input
+or runtime error). Both nonzero codes fail the step. The upload step runs
+even on failure. Only completed checks guarantee a report and PNGs.
+Dependency installation errors fail before the checker runs.
+
+## Run this repository's demo
+
+Once the files are in a repository on its default branch, select **Actions →
+GlyphFence → Run workflow**. The manual workflow tests the CLI and runs
+the clean controls. Select **Inject both sample defects** to also run the
+deliberate failures and turn the job red. Download the **locale-layout**
+artifact for the evidence, retained for seven days. No push or PR trigger
+is enabled. Use trusted fixtures and synthetic data only. The HTML can execute
+scripts and screenshots may be visible to people with repository access.
+
+## Adapt a static fixture
+
+Copy `sample/cases.json` and point `base_url` to an HTML file relative to
+that config. Each component needs a name, a unique CSS selector, a locale
+matching the element's explicit lang attribute and one check. Use visible
+elements with nonempty text. Run `npm run check -- --config path/to/cases.json`.
+The optional CSS and output paths are relative to the working directory.
+
+- `clip` flags scrollWidth greater than clientWidth when horizontal overflow
+  is hidden or clipped. It can flag intentional truncation or overflowing
+  descendants. It misses vertical clipping, ink outside glyph bounds and
+  clipping by an ancestor.
+- `rtl` requires computed RTL direction and one visible descendant each with
+  `data-start` and `data-end`. The start box must be entirely to the right
+  of the end box. This assumes a horizontal, single-row layout.
+
+The viewport is fixed at 360 × 640 CSS pixels. Use static local assets.
+HTTP(S) requests are blocked in the page. There is no application readiness
+hook, screenshot baseline, glyph validation or translation assessment.
+
+## Attribution
+
+This independent adapter follows the selector and optional regression CSS
+pattern in [Akshar CI's checkout example](https://github.com/DAKSHAK0/Akshar-CI/tree/main/examples/checkout).
+It uses a small JSON contract and runs independently of the Akshar CLI.
+See NOTICE for the upstream MIT notice and LICENSE for this project's MIT
+terms. The Noto fonts are installed separately under SIL OFL 1.1.
