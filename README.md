@@ -48,6 +48,36 @@ and ends with an `ERROR` row including the selector and reason. Later cases
 were not checked. Setup, lookup or screenshot failures can leave no current
 report, so use a fresh directory for each run.
 
+### Collect layout failures as NDJSON
+
+The default reporter is `text`. To collect just the failed cases, run this
+example from the repo root after setup. The first command exits 1 as expected.
+
+```sh
+npm run --silent check -- --reporter ndjson --css sample/regression.css --out evidence/ci
+```
+
+The checker prints two JSON lines and saves the same lines in
+`evidence/ci/failures.ndjson`. The first line is
+
+```json
+{"caseId":"case-1","component":"confirm","locale":"hi","check":"clip","status":"FAIL","viewport":{"width":360,"height":640},"screenshot":"case-1.png"}
+```
+
+`caseId` follows the one-based position in the original config, including
+passing cases. The viewport is in CSS pixels. Component and locale come
+from config. The stream omits page text, selectors, reasons and local paths.
+Use the screenshot filename to find the detailed entry in `report.json`.
+Screenshots can show page content. Share only `failures.ndjson` if the rest
+of the evidence is sensitive.
+
+Omit `--css sample/regression.css` for a clean run (exit 0, empty stdout
+and empty NDJSON file). Keep `--silent` to suppress npm banners. Always
+check the exit code. Input or runtime errors go to stderr and exit 2,
+so the stream can be empty or partial even if the check did not finish.
+Use a fresh output directory and avoid redirecting stdout to the file
+the checker writes.
+
 Run `npm test` to exercise the CLI with controls, both failures, a single RTL
 failure and a missing config. An independent caller test also checks clean and broken
 HTML through the Action shell entry point without injecting CSS. The suite expects the failing exit codes and
@@ -243,6 +273,7 @@ jobs:
         with:
           config: fixtures/cases.json
           out: evidence
+          # reporter: ndjson
           # css: fixtures/proposed.css
       - uses: actions/upload-artifact@v4
         if: always()
@@ -258,7 +289,10 @@ and Chromium with system dependencies on Ubuntu. It leaves the caller's
 node_modules alone. Install any dependencies required by your page yourself
 before this step. In particular, the bundled sample expects its own npm ci.
 
-All three inputs resolve from the caller's checkout. `config` is required,
+Set `reporter: ndjson` to collect `evidence/failures.ndjson` in the artifact.
+Read that file directly because Action logs also include setup output.
+
+The three path inputs resolve from the caller's checkout. `config` is required,
 `css` defaults to no override and `out` defaults to `evidence`. Use a fresh
 output folder containing only files intended for upload. The shell passes
 through the checker's exit code (0 clean, 1 layout failures, 2 invalid input

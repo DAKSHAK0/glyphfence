@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -157,8 +157,11 @@ async function run() {
   const { values } = parseArgs({ options: {
     config: { type: 'string', default: 'sample/cases.json' },
     css: { type: 'string' },
+    reporter: { type: 'string', default: 'text' },
     out: { type: 'string', default: 'evidence' }
   } });
+  if (!['text', 'ndjson'].includes(values.reporter)) throw Error('Expected --reporter text or ndjson');
+  const ndjson = values.reporter === 'ndjson';
   const { base_url, components } = JSON.parse(await readFile(values.config, 'utf8'));
   if (!Array.isArray(components) || !components.length) throw Error('Expected components');
   const url = pathToFileURL(resolve(dirname(values.config), base_url));
@@ -176,6 +179,8 @@ async function run() {
       }
     });
     await mkdir(values.out, { recursive: true });
+    const failures = join(values.out, 'failures.ndjson');
+    if (ndjson) await writeFile(failures, '');
     const results = [];
     for (const item of components) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
@@ -207,7 +212,8 @@ async function run() {
         reason = error.message.split('\n')[0];
         console.error(status, name, locale, selector, reason);
       }
-      const screenshot = 'case-' + (results.length + 1) + '.png';
+      const caseId = 'case-' + (results.length + 1);
+      const screenshot = caseId + '.png';
       await target.screenshot({ path: join(values.out, screenshot), animations: 'disabled' });
       const result = { component: name, locale, check, status, reason, screenshot };
       results.push(result);
@@ -215,7 +221,16 @@ async function run() {
         result.selector = selector;
         break;
       }
-      console.log(status, name, locale, reason, join(values.out, screenshot));
+      if (!ndjson) {
+        console.log(status, name, locale, reason, join(values.out, screenshot));
+      } else if (status === 'FAIL') {
+        // Keep page content, diagnostics and caller paths out of the CI stream.
+        const line = JSON.stringify({
+          caseId, component: name, locale, check, status, viewport: page.viewportSize(), screenshot
+        });
+        await appendFile(failures, line + '\n');
+        console.log(line);
+      }
     }
     await writeFile(join(values.out, 'report.json'), JSON.stringify(results, null, 2) + '\n');
     if (results.at(-1).status === 'ERROR') return 2;

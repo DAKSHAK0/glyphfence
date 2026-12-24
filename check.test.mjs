@@ -349,3 +349,44 @@ test('Arabic-Indic digits require opt-in and unsupported tokens stay out of diag
     assert.doesNotMatch(row.reason + run.stderr, /[١٢۱۲\u202E]/);
   }
 });
+
+test('NDJSON keeps case numbers and emits only failed layouts from the CLI and Action', t => {
+  const out = mkdtempSync(join(tmpdir(), 'glyph ndjson '));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const css = join(out, 'rtl.css');
+  writeFileSync(css, '#shipping { direction: ltr; }');
+  const file = join(out, 'failures.ndjson');
+  const expected = {
+    caseId: 'case-2', component: 'shipping', locale: 'ar', check: 'rtl', status: 'FAIL',
+    viewport: { width: 360, height: 640 }, screenshot: 'case-2.png'
+  };
+  const cli = spawnSync('npm', ['run', '--silent', 'check', '--', '--reporter', 'ndjson',
+    '--css', css, '--out', out], { encoding: 'utf8' });
+  assert.equal(cli.status, 1, cli.stderr);
+  assert.equal(cli.stdout, JSON.stringify(expected) + '\n');
+  assert.equal(readFileSync(file, 'utf8'), cli.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'report.json'))).map(r => r.status), ['PASS', 'FAIL']);
+
+  for (const broken of [true, false]) {
+    const run = spawnSync('bash', ['run-check.sh'], {
+      encoding: 'utf8',
+      env: { ...process.env, TOOL_DIR: import.meta.dirname, CASE_FILE: 'sample/cases.json',
+        CSS_FILE: broken ? 'sample/regression.css' : '', REPORT_DIR: out, GLYPHFENCE_REPORTER: 'ndjson' }
+    });
+    assert.equal(run.status, Number(broken), run.stderr);
+    assert.equal(readFileSync(file, 'utf8'), run.stdout);
+    if (broken) {
+      assert.deepEqual(run.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [
+        { ...expected, caseId: 'case-1', component: 'confirm', locale: 'hi', check: 'clip', screenshot: 'case-1.png' },
+        expected
+      ]);
+    } else assert.equal(run.stdout, '');
+  }
+});
+
+test('unknown reporter exits 2 without emitting a layout failure', () => {
+  const run = spawnSync('node', ['check.mjs', '--reporter', 'invalid'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.equal(run.stdout, '');
+  assert.match(run.stderr, /Expected --reporter text or ndjson/);
+});
