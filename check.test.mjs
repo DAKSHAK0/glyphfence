@@ -256,7 +256,13 @@ test('Action distinguishes clipping by a wrapper from overflow that leaves the p
   sample.components.push({ ...sample.components[0], name: 'direct-only', checkLtrAncestorClipping: undefined });
   writeFileSync(join(cwd, 'cases.json'), JSON.stringify(sample));
   const narrow = readFileSync('sample/phone-wrapper.css', 'utf8');
+  const scrollable = readFileSync('sample/phone-scroll.css', 'utf8');
   for (const [name, css, clipped] of [
+    ['auto', scrollable, false],
+    ['offscreen', scrollable + '#support bdi { margin-left: 180px }', false],
+    ['fits', narrow.replace('hidden', 'auto').replace('80px', '200px'), false],
+    ['scroll', scrollable.replace('auto', 'scroll'), false],
+    ['cut-window', scrollable + '#support [data-end] { position: relative; left: -20px }', true],
     ['visible', narrow.replace('hidden', 'visible'), false],
     ['hidden', narrow, true],
     ['invisible', narrow + '#support [data-end] { opacity: 0 }', false],
@@ -281,7 +287,14 @@ test('Action distinguishes clipping by a wrapper from overflow that leaves the p
     const rows = JSON.parse(readFileSync(join(cwd, name, 'report.json')));
     assert.deepEqual(rows.map(r => r.status), [clipped ? 'FAIL' : 'PASS', 'PASS']);
     assert.match(rows[0].reason, /single-line LTR order verified/);
-    if (clipped) assert.match(rows[0].reason, /data-ltr #1 ancestor clipping .*span box 80px/);
+    if (['auto', 'scroll', 'offscreen', 'cut-window'].includes(name)) {
+      assert.match(rows[0].reason, /data-ltr #1 horizontal scroll range \d+px/);
+      assert.doesNotMatch(rows[1].reason, /scroll range/);
+      if (clipped) assert.match(rows[0].reason, /ancestor clipping .*div box 150px/);
+    } else {
+      assert.doesNotMatch(rows[0].reason, /scroll range/);
+      if (clipped) assert.match(rows[0].reason, /data-ltr #1 ancestor clipping .*span box 80px/);
+    }
     assert.ok(readFileSync(join(cwd, name, rows[0].screenshot)).length > 0);
   }
 });

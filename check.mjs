@@ -60,24 +60,37 @@ function inspect(element, {
   }
   const reversed = Array.from(tokens, readsLeftToRight).indexOf(false);
   // Test the text itself. An overflowing sibling can inflate a wrapper's scrollWidth.
-  function ancestorClipping(token) {
+  const scrollNotes = [];
+  function ancestorClipping(token, index) {
     const range = document.createRange();
     range.selectNodeContents(token);
     const text = range.getBoundingClientRect();
+    let { left: startX, right: endX } = text;
     for (let child = token; child !== element; child = child.parentElement) {
       // Out-of-flow descendants can escape an intermediate overflow box.
       if (['absolute', 'fixed'].includes(getComputedStyle(child).position)) break;
       const parent = child.parentElement;
       const css = getComputedStyle(parent);
       if (['inline', 'contents'].includes(css.display)) continue;
-      if (css.overflowX !== 'hidden' &&
+      const scrollable = ['auto', 'scroll'].includes(css.overflowX) &&
+        parent.scrollWidth > parent.clientWidth && parent.clientWidth > 0;
+      if (!scrollable && css.overflowX !== 'hidden' &&
           !(css.overflowX === 'clip' && css.overflowClipMargin === '0px')) continue;
       const box = parent.getBoundingClientRect();
       // Client metrics are rounded CSS pixels. Skip scaled boxes.
       if (Math.abs(box.width - parent.offsetWidth) > 1) continue;
       const left = box.left + parent.clientLeft;
       const right = left + parent.clientWidth;
-      if (text.left < left - 1 || text.right > right + 1) {
+      if (startX < left - 1 || endX > right + 1) {
+        if (scrollable) {
+          scrollNotes.push(`data-ltr #${index + 1} horizontal scroll range ` +
+            `${parent.scrollWidth - parent.clientWidth}px (overflow ${css.overflowX})`);
+          // Outer boxes can clip only the part painted through this scrollport.
+          startX = Math.max(startX, left);
+          endX = Math.min(endX, right);
+          if (startX >= endX) return;
+          continue;
+        }
         return `ancestor clipping (text ${text.width.toFixed(1)}px, ` +
           `${parent.localName} box ${parent.clientWidth}px, overflow ${css.overflowX})`;
       }
@@ -86,9 +99,10 @@ function inspect(element, {
   const clipping = [];
   tokens.forEach((token, index) => {
     const direct = checkLtrClipping && horizontalClipping(token);
-    const reason = direct?.failed ? direct.reason : checkLtrAncestorClipping && ancestorClipping(token);
+    const reason = direct?.failed ? direct.reason : checkLtrAncestorClipping && ancestorClipping(token, index);
     if (reason) clipping.push(`data-ltr #${index + 1} ${reason}`);
   });
+  const overflowNotes = [...scrollNotes, ...clipping];
   const countMismatch = expectedLtrCount !== undefined && tokens.length !== expectedLtrCount;
   const countReason = countMismatch
     ? `, expected ${expectedLtrCount} data-ltr markers, found ${tokens.length}` : '';
@@ -118,7 +132,7 @@ function inspect(element, {
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
       ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' +
-      tokenReason + countReason + rowReason + (clipping.length ? ', ' + clipping.join(', ') : '')
+      tokenReason + countReason + rowReason + (overflowNotes.length ? ', ' + overflowNotes.join(', ') : '')
   };
 }
 

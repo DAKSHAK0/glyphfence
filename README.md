@@ -117,6 +117,28 @@ component, vertical overflow, overlays, glyph ink or arbitrary transforms.
 It does not read pixels or verify the number. Invisible markers remain
 fixture errors. Omit the option to retain the earlier behavior.
 
+### Tell horizontal scrolling from clipping
+
+The screenshot can look identical for `overflow-x: auto` and `hidden`.
+Run the nested scroll example with the same opt-in ancestor check.
+
+```sh
+npm run check -- --config sample/phone.json --css sample/phone-scroll.css --out evidence/scrollable
+```
+
+Expect exit 0 and a `horizontal scroll range` note. The 80px scroll window
+fits inside a 150px container, even though the phone text is wider than
+both. Change `auto` to `hidden` in a copy of this CSS and rerun with the
+copy. Expect exit 1 for clipping by the 80px wrapper.
+
+For `auto` or `scroll` wrappers, GlyphFence reports a positive horizontal
+scroll range when marked text extends beyond the window. It checks only
+the currently exposed portion against outer clipping boxes. A range
+describes browser geometry. The checker does not scroll the inner wrapper
+to reveal digits or test whether interaction handlers allow scrolling.
+Playwright may scroll the page to capture the component. A range cannot
+guarantee every digit is reachable, and scripts can scroll a `hidden` wrapper.
+
 ### Require a marker count
 
 To catch a removed marker, set `"expectedLtrCount": 1` on the `rtl` component
