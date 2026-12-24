@@ -50,6 +50,55 @@ and ends with an `ERROR` row including the selector and reason. Later cases
 were not checked. Setup or report-write failures can leave no current
 report, so use a fresh directory for each run.
 
+## Compare releases in one minute
+
+**GlyphFence compares saved component checks by locale and viewport, so you can
+see which release introduced clipping without reopening a browser.**
+
+After quickstart setup, run these commands from the repository root. The
+Preact checkout keeps the same strings. The second run narrows the Hindi
+button only on small screens. The shell checks both expected exit codes.
+
+```sh
+out=$(mktemp -d)
+npm run --silent check -- --config sample/checkout.json --widths 360,320 --out "$out/before"
+rc=0
+npm run --silent check -- --config sample/checkout.json --widths 360,320 --css sample/checkout-narrow.css --out "$out/after" || rc=$?
+test "$rc" -eq 1
+rc=0
+npm run --silent compare -- "$out/before/report.json" "$out/after/report.json" > "$out/changes.json" || rc=$?
+test "$rc" -eq 1
+cat "$out/changes.json"
+```
+
+Expect one `newly-clipped` result for `confirm` in `hi` at 320 × 640 and three
+`unchanged` results. The 360px button still fits. Swap the paths to see
+`fixed` for that same 320px case (exit 0).
+
+For saved runs, copy each `report.json` with its matching `glyphfence-run.json`
+into a separate directory. Run `node compare.mjs before/report.json after/report.json`
+offline with Node 24. It reads only those four JSON files and prints a sorted
+JSON array without local paths, screenshots or diagnostic text.
+
+- Exit 0 means no new failures. Existing failures can remain `unchanged`.
+  Only a matched `FAIL` → `PASS` is `fixed`.
+- Exit 1 flags a `PASS` → `FAIL` transition. A horizontal clipping check
+  reports `newly-clipped`. An RTL check reports `newly-failing`.
+- Exit 2 takes precedence. A missing case is `not-comparable`. A partial
+  run or an `ERROR` makes every observed case `not-comparable`. Unusable
+  files, missing run markers, stale reports and duplicate keys produce a
+  diagnostic on stderr and no JSON.
+
+Use the same element names and check settings in both releases. The key is
+component name, locale, check and viewport (360 × 640 when omitted). Rows
+can move. The saved results cannot verify that a name still refers to the
+same selector or that files copied from different runs belong together.
+Compare trusted, finished runs and keep each pair together.
+
+[DocuSign Pangaea](https://github.com/docusign/pangaea/tree/main/packages/playwright-plugin)
+documents Playwright audits, thresholds and per-page artifacts. Here the
+release decision uses a change in a specific component’s recorded outcome.
+
 ### Identify current reports in a reused output directory
 
 After parsing arguments, the CLI writes `glyphfence-run.json` in the output
