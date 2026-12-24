@@ -3,6 +3,7 @@
   "components": [
     { "name": "european", "selector": "#european", "locale": "ar", "check": "rtl", "expectedLtrCount": 1 },
     { "name": "indic", "selector": "#indic", "locale": "ar", "check": "rtl", "expectedLtrCount": 1, "allowArabicIndicDigits": true },
-    { "name": "mixed", "selector": "#mixed", "locale": "ar", "check": "rtl", "expectedLtrCount": 1, "allowArabicIndicDigits": true }
+    { "name": "mixed", "selector": "#mixed", "locale": "ar", "check": "rtl", "expectedLtrCount": 1, "allowArabicIndicDigits": true },
+    { "name": "persian", "selector": "#persian", "locale": "fa", "check": "rtl", "expectedLtrCount": 1, "allowExtendedArabicIndicDigits": true }
   ]
 }

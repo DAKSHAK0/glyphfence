@@ -5,7 +5,8 @@ import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
 function inspect(element, {
-  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping, allowArabicIndicDigits
+  check, locale, expectedLtrCount, expectedLtrRow, checkLtrClipping, checkLtrAncestorClipping,
+  allowArabicIndicDigits, allowExtendedArabicIndicDigits
 }) {
   if (element.lang !== locale || !element.innerText.trim()) {
     throw Error('Expected nonempty text and lang=' + locale);
@@ -46,13 +47,16 @@ function inspect(element, {
     }
     // Each accepted character occupies one UTF-16 code unit in the range loop below.
     if (/[^\x20-\x7E]/.test(text.data)) {
-      if (/[^\x20-\x7E\u0660-\u0669]/.test(text.data)) {
+      if (/[^\x20-\x7E\u0660-\u0669\u06F0-\u06F9]/.test(text.data)) {
         throw Error('Unsupported character in data-ltr #' + (index + 1));
       }
-      if (!allowArabicIndicDigits) {
-        throw Error('Expected ASCII data-ltr text. Arabic-Indic digits require allowArabicIndicDigits: true');
+      if (!allowArabicIndicDigits && /[\u0660-\u0669]/.test(text.data)) {
+        throw Error('Arabic-Indic digits require allowArabicIndicDigits: true');
       }
-      if (!/^\+?[0-9\u0660-\u0669]+(?: [0-9\u0660-\u0669]+)*$/.test(text.data) ||
+      if (!allowExtendedArabicIndicDigits && /[\u06F0-\u06F9]/.test(text.data)) {
+        throw Error('Extended Arabic-Indic digits require allowExtendedArabicIndicDigits: true');
+      }
+      if (!/^\+?[0-9\u0660-\u0669\u06F0-\u06F9]+(?: [0-9\u0660-\u0669\u06F0-\u06F9]+)*$/.test(text.data) ||
           text.data.replace(/[+ ]/g, '').length < 2) {
         throw Error('Expected at least two phone digits with optional leading + and single spaces between groups');
       }
@@ -175,7 +179,7 @@ async function run() {
     const results = [];
     for (const item of components) {
       const { name, locale, selector, check, expectedLtrCount, expectedLtrRow } = item;
-      for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping', 'allowArabicIndicDigits']) {
+      for (const flag of ['checkLtrClipping', 'checkLtrAncestorClipping', 'allowArabicIndicDigits', 'allowExtendedArabicIndicDigits']) {
         if (item[flag] !== undefined && (check !== 'rtl' || typeof item[flag] !== 'boolean')) {
           throw Error(flag + ' requires a boolean on an rtl case');
         }

@@ -300,7 +300,7 @@ test('Action distinguishes clipping by a wrapper from overflow that leaves the p
   }
 });
 
-test('European, Arabic-Indic and mixed phone groups detect reordering inside correct RTL rows', t => {
+test('European, Arabic-Indic, mixed and Persian phone groups detect reordering inside correct RTL rows', t => {
   const root = mkdtempSync(join(tmpdir(), 'glyph-digits-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const broken of [false, true]) {
@@ -312,7 +312,7 @@ test('European, Arabic-Indic and mixed phone groups detect reordering inside cor
     });
     assert.equal(run.status, Number(broken), run.stdout + run.stderr);
     const rows = JSON.parse(readFileSync(join(out, 'report.json')));
-    assert.deepEqual(rows.map(row => row.component), ['european', 'indic', 'mixed']);
+    assert.deepEqual(rows.map(row => row.component), ['european', 'indic', 'mixed', 'persian']);
     for (const row of rows) {
       assert.equal(row.status, broken ? 'FAIL' : 'PASS');
       assert.match(row.reason, /direction=rtl, start is right of end/);
@@ -328,15 +328,19 @@ test('Arabic-Indic digits require opt-in and unsupported tokens stay out of diag
   const config = join(root, 'cases.json');
   const html = readFileSync('sample/digits.html', 'utf8');
   const component = JSON.parse(readFileSync('sample/digits.json')).components[1];
-  for (const [token, allowArabicIndicDigits, reason] of [
+  for (const [token, allowArabicIndicDigits, reason, allowExtendedArabicIndicDigits] of [
     ['+١٢', undefined, /require allowArabicIndicDigits/],
     ['+١٢', false, /require allowArabicIndicDigits/],
     ['+١\u202E٢', true, /Unsupported character in data-ltr #1/],
-    ['+۱۲', true, /Unsupported character in data-ltr #1/],
+    ['+۱۲', undefined, /require allowExtendedArabicIndicDigits/],
+    ['+۱۲', true, /require allowExtendedArabicIndicDigits/],
+    ['+١٢', false, /require allowArabicIndicDigits/, true],
+    ['+۱\u202E۲', false, /Unsupported character in data-ltr #1/, true],
+    ['+۱۲  ۳', false, /single spaces between groups/, true],
     ['+١  ٢', true, /single spaces between groups/]
   ]) {
     writeFileSync(join(root, 'digits.html'), html.replace(/@font-face[^}]+}/g, '').replace('+٤٤ ٢٠ ٧٩٤٦ ٠١٢٣', token));
-    writeFileSync(config, JSON.stringify({ base_url: 'digits.html', components: [{ ...component, allowArabicIndicDigits }] }));
+    writeFileSync(config, JSON.stringify({ base_url: 'digits.html', components: [{ ...component, allowArabicIndicDigits, allowExtendedArabicIndicDigits }] }));
     const run = spawnSync('node', ['check.mjs', '--config', config, '--out', root], { encoding: 'utf8' });
     assert.equal(run.status, 2, run.stdout + run.stderr);
     const [row] = JSON.parse(readFileSync(join(root, 'report.json')));
