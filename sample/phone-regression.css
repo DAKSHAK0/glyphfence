@@ -1,0 +1,2 @@
+/* An overbroad reset removes the number's explicit LTR direction. */
+[dir="rtl"] * { direction: inherit; }

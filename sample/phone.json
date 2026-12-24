@@ -1,0 +1,6 @@
+{
+  "base_url": "phone.html",
+  "components": [
+    { "name": "support", "selector": "#support", "locale": "ar", "check": "rtl" }
+  ]
+}

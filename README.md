@@ -49,6 +49,25 @@ failure and a missing config. An independent caller test also checks clean and b
 HTML through the Action shell entry point without injecting CSS. The suite expects the failing exit codes and
 checks the JSON and PNG signatures.
 
+## Mixed-direction phone number
+
+A global direction reset can reorder the digits in an Arabic contact row
+while the label and number stay in place. Run these separately. The first
+exits 0 and the second exits 1. Compare the two `case-1.png` files.
+
+```sh
+npm run check -- --config sample/phone.json --out evidence/phone
+npm run check -- --config sample/phone.json --css sample/phone-regression.css --out evidence/reordered
+```
+
+Inside an `rtl` component, mark a number like
+`<bdi data-end data-ltr dir="ltr">+44 20 7946 0123</bdi>`.
+For each optional `data-ltr` descendant, GlyphFence checks that non-space
+characters advance to the right on one line using browser text ranges.
+Use a single printable ASCII text node with at least two non-space characters.
+This narrow check assumes distinct character positions. Avoid ligatures,
+nested markup and transformed text. It does not validate the number itself.
+
 ## Use the Action in another repository
 
 Commit a static page, its fonts and a case file such as `fixtures/cases.json`

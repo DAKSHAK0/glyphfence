@@ -73,3 +73,20 @@ test('Action entry point reads independent clean and broken pages from caller cw
     assert.deepEqual(report.map(r => r.status), broken ? ['FAIL', 'FAIL'] : ['PASS', 'PASS']);
   }
 });
+
+test('RTL contact row catches reordered phone groups even when both boxes stay ordered', t => {
+  const root = mkdtempSync(join(tmpdir(), 'phone-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const broken of [false, true]) {
+    const out = join(root, broken ? 'reset' : 'control');
+    const args = ['run', 'check', '--', '--config', 'sample/phone.json', '--out', out];
+    if (broken) args.push('--css', 'sample/phone-regression.css');
+    const run = spawnSync('npm', args, { encoding: 'utf8' });
+    assert.equal(run.status, Number(broken), run.stderr + run.stdout);
+    const [row] = JSON.parse(readFileSync(join(out, 'report.json')));
+    assert.equal(row.status, broken ? 'FAIL' : 'PASS');
+    assert.match(row.reason, /direction=rtl, start is right of end/);
+    assert.match(row.reason, broken ? /data-ltr #1 is not in single-line LTR order/ : /LTR order verified/);
+    assert.ok(readFileSync(join(out, row.screenshot)).length > 0);
+  }
+});

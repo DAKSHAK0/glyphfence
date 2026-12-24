@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Arabic contact row</title>
+<style>
+  @font-face {
+    font-family: Arabic;
+    src: url(../node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2);
+  }
+  #support {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px;
+    font: 20px Arabic, sans-serif;
+    background: #e5f1ed;
+    color: #134539;
+  }
+  bdi { font: 18px monospace; white-space: nowrap; }
+</style>
+<div id="support" lang="ar" dir="rtl">
+  <span data-start>اتصل بنا</span>
+  <bdi data-end data-ltr dir="ltr">+44 20 7946 0123</bdi>
+</div>

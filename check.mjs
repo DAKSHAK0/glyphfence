@@ -28,11 +28,36 @@ function inspect(element, { check, locale }) {
   const start = bounds('[data-start]');
   const end = bounds('[data-end]');
   const ordered = start.left >= end.right;
+  // Box order alone cannot detect bidi reordering within a phone number.
+  const tokens = element.querySelectorAll('[data-ltr]');
+  function readsLeftToRight(token) {
+    const text = token.firstChild;
+    if (token.childNodes.length !== 1 || text.nodeType !== Node.TEXT_NODE ||
+        !/^[ -~]+$/.test(text.data) || text.data.replaceAll(' ', '').length < 2) {
+      throw Error('Expected data-ltr to contain one plain ASCII token with at least two non-space characters');
+    }
+    const range = document.createRange();
+    let previous;
+    for (let i = 0; i < text.length; i++) {
+      if (text.data[i] === ' ') continue;
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const box = range.getBoundingClientRect();
+      if (!box.width || (previous && (box.left <= previous.left || box.top !== previous.top))) {
+        return false;
+      }
+      previous = box;
+    }
+    return true;
+  }
+  const reversed = Array.from(tokens).findIndex(token => !readsLeftToRight(token));
+  const tokenReason = reversed >= 0 ? ', data-ltr #' + (reversed + 1) + ' is not in single-line LTR order'
+    : tokens.length ? ', single-line LTR order verified' : '';
   return {
-    failed: style.direction !== 'rtl' || !ordered,
+    failed: style.direction !== 'rtl' || !ordered || reversed >= 0,
     reason: 'direction=' + style.direction + ', start ' +
       (ordered ? 'is right of end' : 'must be right of end') +
-      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)'
+      ' (start left ' + start.left.toFixed(1) + 'px, end right ' + end.right.toFixed(1) + 'px)' + tokenReason
   };
 }
 
