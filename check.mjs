@@ -242,6 +242,12 @@ async function check(values, reports) {
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(5000);
     await page.route(/^https?:/, route => route.abort());
+    let localScriptFailed = false;
+    page.on('requestfailed', request => {
+      if (request.resourceType() === 'script' && request.url().startsWith('file:')) {
+        localScriptFailed = true;
+      }
+    });
     await page.goto(url.href);
     if (values.css) await page.addStyleTag({ path: values.css });
     await page.evaluate(async () => {
@@ -287,6 +293,9 @@ async function check(values, reports) {
         // A visible component can still provide useful evidence for a fixture error.
         status = 'ERROR';
         reason = trackSelector && !visible ? 'Locator lookup failed (' + error.name + ')' : error.message.split('\n')[0];
+        if (!visible && error.name === 'TimeoutError' && localScriptFailed) {
+          reason += ' A local script failed to load. Check the fixture paths and installed dependencies.';
+        }
       }
       const caseId = 'case-' + (index + 1);
       let screenshot = null;

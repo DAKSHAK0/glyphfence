@@ -11,10 +11,14 @@ the label must sit to the right of the arrow. Both defects are synthetic.
 Use Linux x86-64, Node.js 24 and npm. Run from the repository root. Setup needs network access for npm and Playwright.
 
 ```sh
-npm ci
+npm ci --include=dev
 npx playwright install chromium --only-shell
 npm run check
 ```
+
+The [narrow checkout demo](#catch-a-narrow-checkout-regression) uses Preact,
+a development dependency. `--include=dev` installs it even when
+`NODE_ENV=production`. The basic check can pass without Preact.
 
 On a minimal Ubuntu runner missing Chromium libraries, replace the install
 line with `npx playwright install --with-deps chromium --only-shell` (requires
@@ -282,8 +286,15 @@ of characters inside a marked phone field.
 
 ### Catch a narrow checkout regression
 
-This CSS override shrinks the Hindi button only at widths up to 340px.
-First run the default 360 × 640 check. Both components pass (exit 0).
+After quickstart setup, check the unmodified Preact checkout at both widths.
+All four cases should pass (exit 0).
+
+```sh
+npm run --silent check -- --config sample/checkout.json --widths 360,320 --out evidence/intact
+```
+
+Now apply a synthetic CSS override that shrinks the Hindi button only at
+widths up to 340px. At the default 360 × 640, both components still pass (exit 0).
 
 ```sh
 npm run --silent check -- --config sample/checkout.json --css sample/checkout-narrow.css --out evidence/wide
@@ -299,6 +310,13 @@ npm run --silent check -- --config sample/checkout.json --css sample/checkout-na
 | --- | --- | --- |
 | 360px | PASS · `case-1-360px.png` | PASS · `case-2-360px.png` |
 | 320px | FAIL · `case-1-320px.png` | PASS · `case-2-320px.png` |
+
+Compare `evidence/intact/case-1-320px.png` with `evidence/widths/case-1-320px.png`.
+The same Hindi label fits before the override and is clipped inside a 104px
+button afterward. If the demo exits 2 with a local script warning, check
+that `node_modules/preact/dist/preact.umd.js` exists. Rerun
+`npm ci --include=dev` from the repository root if it is missing. A failed
+script request is a diagnostic clue and may be unrelated to the timeout.
 
 Open `evidence/widths/report.json` for all four measurements. With explicit
 widths each row includes `viewport`, and screenshots include the width.
@@ -558,7 +576,7 @@ The Action installs Node 24, its own dependencies in a temporary directory
 and Chromium with system dependencies on Ubuntu. It leaves the caller's
 node_modules alone. Install any dependencies required by your page yourself
 before this step. The starter works as copied. Other bundled examples need
-their own `npm ci` for Fontsource or Preact.
+their own `npm ci --include=dev` for Fontsource or Preact.
 
 Uncomment `css: fixtures/narrow.css` to reproduce the starter failures.
 The step fails as intended. Open `viewports.json` in the uploaded artifact.

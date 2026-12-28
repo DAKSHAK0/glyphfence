@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -102,4 +102,22 @@ test('CLI rejects repeated, malformed or excessive viewport widths', t => {
     assert.equal(run.status, 2, widths);
     assert.match(run.stderr, /Expected --widths/);
   }
+});
+
+test('a failed local script adds context to a lookup timeout without exposing its path', t => {
+  const root = mkdtempSync(join(tmpdir(), 'checkout-script-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = join(root, 'checkout.json');
+  writeFileSync(config, readFileSync('sample/checkout.json'));
+  writeFileSync(join(root, 'checkout.html'), `<!doctype html><meta charset="utf-8">
+    <script src="./absent-library.js"></script>
+    <button id="confirm" lang="hi">पुष्टि करें</button>`);
+  const run = spawnSync('npm', ['run', '--silent', 'check', '--', '--config', config,
+    '--out', root], { encoding: 'utf8' });
+  assert.equal(run.status, 2, run.stdout + run.stderr);
+  const rows = JSON.parse(readFileSync(join(root, 'report.json')));
+  assert.deepEqual(rows.map(r => r.status), ['PASS', 'ERROR']);
+  assert.match(run.stderr, /Timeout.*A local script failed to load/);
+  assert.match(rows[1].reason, /fixture paths and installed dependencies/);
+  assert.doesNotMatch(run.stderr + JSON.stringify(rows), /absent-library/);
 });
